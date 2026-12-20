@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}Traffic Analytics Command Center{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Traffic Analytics</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Advanced Traffic Analytics &amp; Density Intelligence</h4>
+    <div class="text-muted small">Computed strictly from original recording timestamps and verified line-crossing counts</div>
+  </div>
+  <a href="{{ url_for('reports.index') }}" class="btn btn-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>Generate PDF Reports</a>
+</div>
+
+<form method="get" class="tx-card p-3 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Road Corridor</label>
+      <select name="road_id" class="form-select form-select-sm">
+        <option value="">All Roads</option>
+        {% for r in roads %}
+        <option value="{{ r.id }}" {% if f.road_id == r.id %}selected{% endif %}>{{ r.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Start Date</label>
+      <input type="date" name="start" value="{{ f.start.isoformat() if f.start else '' }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">End Date</label>
+      <input type="date" name="end" value="{{ f.end.isoformat() if f.end else '' }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <div class="form-check mt-3">
+        <input class="form-check-input" type="checkbox" name="approved_only" value="1" id="apprOnly" {% if f.approved_only %}checked{% endif %}>
+        <label class="form-check-label small fw-semibold" for="apprOnly">Approved Only</label>
+      </div>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-funnel me-1"></i>Apply</button>
+      <a href="{{ url_for('analytics.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+    </div>
+  </div>
+</form>
+
+<!-- Vehicle Classification KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="tx-kpi"><div class="tx-kpi-label">Total Vehicles</div><div class="tx-kpi-value">{{ data.summary.total }}</div><div class="tx-kpi-sub">{{ data.summary.sessions }} session(s)</div></div></div>
+  <div class="col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Cars</div><div class="tx-kpi-value">{{ data.summary.classes.car }}</div><div class="tx-kpi-sub">{{ data.summary.percent.car }}%</div></div></div>
+  <div class="col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Motorcycles</div><div class="tx-kpi-value">{{ data.summary.classes.motorcycle }}</div><div class="tx-kpi-sub">{{ data.summary.percent.motorcycle }}%</div></div></div>
+  <div class="col-md-2"><div class="tx-kpi kpi-amber"><div class="tx-kpi-label">Buses</div><div class="tx-kpi-value">{{ data.summary.classes.bus }}</div><div class="tx-kpi-sub">{{ data.summary.percent.bus }}%</div></div></div>
+  <div class="col-md-2"><div class="tx-kpi kpi-amber"><div class="tx-kpi-label">Trucks</div><div class="tx-kpi-value">{{ data.summary.classes.truck }}</div><div class="tx-kpi-sub">{{ data.summary.percent.truck }}%</div></div></div>
+  <div class="col-md-2"><div class="tx-kpi kpi-green"><div class="tx-kpi-label">Peak / Low Hour</div><div class="tx-kpi-value fs-5">{{ '%02d:00'|format(data.hourly.peak_hour) if data.hourly.peak_hour is not none else '-' }} / {{ '%02d:00'|format(data.hourly.low_hour) if data.hourly.low_hour is not none else '-' }}</div><div class="tx-kpi-sub">Verified recording time</div></div></div>
+</div>
+
+<!-- 1. Road-Wise Analytics & 3. Vehicle Classification -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <span>Road-Wise Traffic Comparison</span>
+        {% if data.roads %}<span class="badge bg-primary">Highest Volume: {{ data.roads[0].road }} ({{ data.roads[0].total }})</span>{% endif %}
+      </div>
+      <div class="tx-card-body"><canvas id="anRoadChart" height="110"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Vehicle Classification Share</span></div>
+      <div class="tx-card-body"><canvas id="anClassChart" height="220"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. Time-Based Analytics -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Hourly Traffic Volume (Verified Recording Timestamps)</span></div>
+      <div class="tx-card-body"><canvas id="anHourlyChart" height="120"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Time-Period Comparison (Verified vs. Manual Assignment)</span></div>
+      <div class="tx-card-body">
+        <canvas id="anPeriodChart" height="140"></canvas>
+        <div class="small text-muted mt-2">
+          Morning (6 AM–12 PM) • Afternoon (12 PM–4 PM) • Evening (4 PM–8 PM) • Night (8 PM–6 AM)
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Day-wise, Week-wise, Month-wise Trends -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Day-Wise Traffic Trends</span></div>
+      <div class="tx-card-body"><canvas id="anDailyChart" height="160"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Week-Wise Traffic Trends</span></div>
+      <div class="tx-card-body"><canvas id="anWeeklyChart" height="160"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Month-Wise Traffic Trends</span></div>
+      <div class="tx-card-body"><canvas id="anMonthlyChart" height="160"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. Traffic Density Intelligence -->
+<div class="tx-card mb-4">
+  <div class="tx-card-header">
+    <span><i class="bi bi-speedometer me-2 text-primary"></i>Traffic Density Intelligence &amp; Road Summary</span>
+  </div>
+  <div class="tx-card-body">
+    <div class="alert alert-info py-2 small mb-3">
+      <i class="bi bi-info-circle me-1"></i>
+      <strong>Methodology Note:</strong> Traffic density classification (Low / Medium / High) is an estimate derived from observed unique line-crossing vehicle counts per minute of recorded video compared against road-specific configured thresholds. It is not a direct measurement of physical road capacity, queue occupancy, or vehicle speed.
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0">
+        <thead>
+          <tr><th>Road</th><th>Sessions</th><th>Total</th><th>Cars</th><th>Motorcycles</th><th>Buses</th><th>Trucks</th><th>Flow (veh/min)</th><th>Thresholds (Low / High)</th><th>Low / Med / High</th><th>Latest Density</th></tr>
+        </thead>
+        <tbody>
+          {% for r in data.roads %}
+          <tr>
+            <td class="fw-bold">{{ r.road }}</td>
+            <td>{{ r.sessions }}</td>
+            <td class="fw-bold">{{ r.total }}</td>
+            <td>{{ r.car }}</td>
+            <td>{{ r.motorcycle }}</td>
+            <td>{{ r.bus }}</td>
+            <td>{{ r.truck }}</td>
+            <td>{{ r.flow_per_min }}</td>
+            <td class="small">&lt; {{ r.low }} / &ge; {{ r.high }}</td>
+            <td class="small">{{ r.density.Low }} / {{ r.density.Medium }} / {{ r.density.High }}</td>
+            <td><span class="badge badge-density-{{ r.latest_density }}">{{ r.latest_density or '-' }}</span></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="11" class="text-center text-muted py-3">No completed analysis data for the selected filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const d = {{ data|tojson }};
+
+new Chart(document.getElementById("anRoadChart"), {
+  type: "bar",
+  data: {
+    labels: d.roads.map(r => r.road),
+    datasets: [
+      { label: "Cars", data: d.roads.map(r => r.car), backgroundColor: "#2563eb" },
+      { label: "Motorcycles", data: d.roads.map(r => r.motorcycle), backgroundColor: "#06b6d4" },
+      { label: "Buses", data: d.roads.map(r => r.bus), backgroundColor: "#f59e0b" },
+      { label: "Trucks", data: d.roads.map(r => r.truck), backgroundColor: "#8b5cf6" }
+    ]
+  },
+  options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+});
+
+new Chart(document.getElementById("anClassChart"), {
+  type: "doughnut",
+  data: {
+    labels: ["Car", "Motorcycle", "Bus", "Truck"],
+    datasets: [{ data: [d.summary.classes.car, d.summary.classes.motorcycle, d.summary.classes.bus, d.summary.classes.truck], backgroundColor: ["#2563eb", "#06b6d4", "#f59e0b", "#8b5cf6"] }]
+  }
+});
+
+new Chart(document.getElementById("anHourlyChart"), {
+  type: "bar",
+  data: {
+    labels: d.hourly.labels,
+    datasets: [{ label: "Counted Vehicles", data: d.hourly.counts, backgroundColor: "#2563eb" }]
+  },
+  options: { scales: { y: { beginAtZero: true } } }
+});
+
+new Chart(document.getElementById("anPeriodChart"), {
+  type: "bar",
+  data: {
+    labels: d.periods.map(p => p.period),
+    datasets: [
+      { label: "Verified Recording Time", data: d.periods.map(p => p.verified), backgroundColor: "#2563eb" },
+      { label: "Manual Period Assignment", data: d.periods.map(p => p.manual), backgroundColor: "#94a3b8" }
+    ]
+  },
+  options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+});
+
+new Chart(document.getElementById("anDailyChart"), {
+  type: "line",
+  data: { labels: d.daily.map(x => x.label), datasets: [{ label: "Daily", data: d.daily.map(x => x.total), borderColor: "#2563eb", tension: 0.25 }] }
+});
+new Chart(document.getElementById("anWeeklyChart"), {
+  type: "bar",
+  data: { labels: d.weekly.map(x => x.label), datasets: [{ label: "Weekly", data: d.weekly.map(x => x.total), backgroundColor: "#06b6d4" }] }
+});
+new Chart(document.getElementById("anMonthlyChart"), {
+  type: "bar",
+  data: { labels: d.monthly.map(x => x.label), datasets: [{ label: "Monthly", data: d.monthly.map(x => x.total), backgroundColor: "#8b5cf6" }] }
+});
+</script>
+{% endblock %}

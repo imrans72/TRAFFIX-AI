@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Session #{{ s.id }} — {{ s.name }}{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('analysis.index') }}">AI Detection Sessions</a></li>
+<li class="breadcrumb-item active">#{{ s.id }} {{ s.name }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">{{ s.name }}</h4>
+    <div class="text-muted small">
+      Road: <a href="{{ url_for('roads.detail', road_id=s.road_id) }}">{{ s.road.name }}</a> • Recording: {{ s.recording_label }} •
+      Time Source: <span class="badge bg-light text-dark border">{{ s.time_source }}</span>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('analysis.monitor', session_id=s.id) }}" class="btn btn-outline-info btn-sm"><i class="bi bi-broadcast-pin me-1"></i>Live Stream / Player</a>
+    <a href="{{ url_for('annotations.index', session_id=s.id) }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-bounding-box-circles me-1"></i>Annotation Workspace</a>
+    {% if s.processed_video %}
+    <a href="{{ url_for('analysis.video', session_id=s.id, download=1) }}" class="btn btn-success btn-sm"><i class="bi bi-download me-1"></i>Download Annotated</a>
+    {% endif %}
+    {% if s.video and s.video.stored_filename %}
+    <a href="{{ url_for('analysis.original_video', session_id=s.id, download=1) }}" class="btn btn-outline-dark btn-sm"><i class="bi bi-film me-1"></i>Download Original</a>
+    {% endif %}
+    {% if s.source == 'traffix' and s.video %}
+    <form method="post" action="{{ url_for('analysis.rerun', session_id=s.id) }}" data-confirm="Re-configure and re-run AI analysis for this video?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Re-run</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('analysis.delete', session_id=s.id) }}" data-confirm="Delete this analysis session? The original uploaded video will be retained.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+    </form>
+  </div>
+</div>
+
+<!-- Separation of Frame Detections, Unique Tracked Vehicles, and Unique Line Crossings -->
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="tx-kpi"><div class="tx-kpi-label">Line Crossings</div><div class="tx-kpi-value">{{ s.total_vehicles }}</div><div class="tx-kpi-sub">Unique counted</div></div></div>
+  <div class="col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Tracked Vehicles</div><div class="tx-kpi-value">{{ s.unique_tracks }}</div><div class="tx-kpi-sub">Unique ByteTrack IDs</div></div></div>
+  <div class="col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Frame Detections</div><div class="tx-kpi-value">{{ s.frame_detections }}</div><div class="tx-kpi-sub">Raw YOLO boxes</div></div></div>
+  <div class="col-md-3"><div class="tx-kpi kpi-green"><div class="tx-kpi-label">Category Breakdown</div><div class="tx-kpi-value fs-5">{{ s.car_count }}C / {{ s.motorcycle_count }}M / {{ s.bus_count }}B / {{ s.truck_count }}T</div><div class="tx-kpi-sub">Car / Moto / Bus / Truck</div></div></div>
+  <div class="col-md-3"><div class="tx-kpi kpi-amber"><div class="tx-kpi-label">Density &amp; Flow</div><div class="tx-kpi-value">{{ s.density_level or '-' }}</div><div class="tx-kpi-sub">{{ s.flow_per_minute }} vehicles/min</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Processed & Original Video Players -->
+  <div class="col-lg-7">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <span><i class="bi bi-play-btn me-2 text-primary"></i>Video Playback (Annotated &amp; Original)</span>
+        <div class="d-flex align-items-center gap-2">
+          {% if s.video and s.video.stored_filename and s.processed_video %}
+          <div class="btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-primary btn-sm py-0" id="btnShowAnnotated">Annotated</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="btnShowOriginal">Original</button>
+          </div>
+          {% endif %}
+          <span class="badge badge-status-{{ s.status }}">{{ s.status }}</span>
+        </div>
+      </div>
+      <div class="tx-card-body">
+        {% if s.processed_video %}
+          <div class="tx-video-stage" style="min-height:300px;" id="stageAnnotated">
+            <video controls playsinline src="{{ url_for('analysis.video', session_id=s.id) }}"></video>
+          </div>
+          {% if s.video and s.video.stored_filename %}
+          <div class="tx-video-stage d-none" style="min-height:300px;" id="stageOriginal">
+            <video controls playsinline src="{{ url_for('analysis.original_video', session_id=s.id) }}"></video>
+          </div>
+          {% endif %}
+          <div class="small text-muted mt-2">
+            Density estimate ({{ s.density_level or '-' }}, {{ s.flow_per_minute }} veh/min) is calculated from unique detected vehicle crossings and configured road thresholds.
+          </div>
+        {% else %}
+          <div class="tx-empty">Annotated video not available (status: {{ s.status }}).</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Human Approval & Police Publication Workflow -->
+  <div class="col-lg-5">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header">
+        <span><i class="bi bi-check2-square me-2 text-success"></i>Human Verification &amp; Approval</span>
+        <span class="badge badge-status-{{ s.review_status }}">{{ s.review_status }}</span>
+      </div>
+      <div class="tx-card-body">
+        <p class="small text-muted mb-2">
+          Frames Pending: <strong>{{ frames.pending }}</strong> | Confirmed: <strong>{{ frames.confirmed }}</strong> | Rejected: <strong>{{ frames.rejected }}</strong>
+        </p>
+        <form method="post" action="{{ url_for('analysis.approve', session_id=s.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Verification Remarks</label>
+            <textarea name="notes" rows="2" class="form-control form-control-sm" placeholder="Reviewer notes...">{{ s.review_notes or '' }}</textarea>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" name="action" value="approve" class="btn btn-sm btn-success flex-grow-1"><i class="bi bi-check-lg me-1"></i>Approve Results</button>
+            <button type="submit" name="action" value="reject" class="btn btn-sm btn-outline-danger">Reject</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% if s.is_approved %}
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-megaphone me-2 text-primary"></i>Publish Traffic Intelligence to Police</span></div>
+      <div class="tx-card-body">
+        <form method="post" action="{{ url_for('notices.publish') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="session_id" value="{{ s.id }}">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Notice Title</label>
+            <input type="text" name="title" class="form-control form-control-sm" value="Traffic Intelligence — {{ s.road.name }} ({{ s.recording_label }})">
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Priority Level</label>
+              <select name="priority" class="form-select form-select-sm">
+                {% for p in PRIORITIES %}
+                <option value="{{ p }}" {% if s.density_level == 'High' and p == 'high' %}selected{% endif %}>{{ p|capitalize }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6 d-flex align-items-end">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="include_evidence" value="1" id="incEv" checked>
+                <label class="form-check-label small" for="incEv">Share Video Evidence</label>
+              </div>
+            </div>
+          </div>
+          <div class="mb-2">
+            <textarea name="remarks" rows="2" class="form-control form-control-sm" placeholder="Operational instructions for police monitoring unit..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-send me-1"></i>Publish Traffic Notice</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Unique Line-Crossing Events Table -->
+<div class="tx-card">
+  <div class="tx-card-header"><span>Unique Virtual-Line Crossing Events ({{ crossings|length }})</span></div>
+  <div class="table-responsive" style="max-height: 360px;">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr><th>Track ID</th><th>Category</th><th>Confidence</th><th>Frame #</th><th>Video Timestamp</th><th>Crossing Direction</th><th>Event Timestamp</th></tr></thead>
+      <tbody>
+        {% for c in crossings %}
+        <tr>
+          <td class="fw-bold">#{{ c.track_id }}</td>
+          <td><span class="badge bg-light text-dark border text-uppercase">{{ c.vehicle_class }}</span></td>
+          <td>{{ (c.confidence * 100)|round(1) }}%</td>
+          <td>{{ c.frame_number }}</td>
+          <td>{{ c.video_timestamp }}s</td>
+          <td>{{ c.direction }}</td>
+          <td class="small">{{ c.event_time|dt('%d %b %Y %H:%M:%S') }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7"><div class="tx-empty py-3">No line-crossing events recorded.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function() {
+  const bAnn = document.getElementById("btnShowAnnotated");
+  const bOrig = document.getElementById("btnShowOriginal");
+  const sAnn = document.getElementById("stageAnnotated");
+  const sOrig = document.getElementById("stageOriginal");
+  if (bAnn && bOrig && sAnn && sOrig) {
+    bAnn.addEventListener("click", () => {
+      sAnn.classList.remove("d-none"); sOrig.classList.add("d-none");
+      bAnn.className = "btn btn-primary btn-sm py-0"; bOrig.className = "btn btn-outline-secondary btn-sm py-0";
+    });
+    bOrig.addEventListener("click", () => {
+      sOrig.classList.remove("d-none"); sAnn.classList.add("d-none");
+      bOrig.className = "btn btn-primary btn-sm py-0"; bAnn.className = "btn btn-outline-secondary btn-sm py-0";
+    });
+  }
+})();
+</script>
+{% endblock %}

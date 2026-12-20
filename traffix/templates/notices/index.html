@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Police Traffic Notices{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Police Traffic Notices</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Police Intelligence &amp; Traffic Notice Management</h4>
+    <div class="text-muted small">Publish human-approved analysis intelligence to the Police Monitoring Portal</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-megaphone me-2 text-primary"></i>Publish Approved Traffic Notice</span></div>
+      <div class="tx-card-body">
+        {% if approved_sessions %}
+        <form method="post" action="{{ url_for('notices.publish') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Approved Analysis Session *</label>
+            <select name="session_id" class="form-select form-select-sm" required>
+              {% for s in approved_sessions %}
+              <option value="{{ s.id }}">#{{ s.id }} — {{ s.road.name }} ({{ s.recording_label }}, {{ s.total_vehicles }} veh, {{ s.density_level }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Notice Title</label>
+            <input type="text" name="title" class="form-control form-control-sm" placeholder="e.g., Peak Hour High Traffic Alert">
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Priority</label>
+              <select name="priority" class="form-select form-select-sm">
+                {% for p in PRIORITIES %}
+                <option value="{{ p }}">{{ p|capitalize }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6 d-flex align-items-end">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="include_evidence" value="1" id="incEvIdx" checked>
+                <label class="form-check-label small" for="incEvIdx">Include Video Evidence</label>
+              </div>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Admin Remarks / Operational Advisory</label>
+            <textarea name="remarks" rows="2" class="form-control form-control-sm" placeholder="Advisory notes for police officers..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-send me-1"></i>Publish to Police Portal</button>
+        </form>
+        {% else %}
+        <div class="alert alert-warning small mb-0">
+          No approved analysis sessions available. Open a completed session in <a href="{{ url_for('analysis.index') }}">AI Detection Sessions</a> and click <strong>Approve Results</strong> first.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-check2-circle me-2 text-success"></i>Recent Police Acknowledgements</span></div>
+      <div class="table-responsive" style="max-height: 280px;">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Notice</th><th>Police Officer</th><th>Station / Badge</th><th>Remarks</th><th>Timestamp</th></tr></thead>
+          <tbody>
+            {% for a in acks %}
+            <tr>
+              <td><a href="{{ url_for('notices.detail', notice_id=a.notice_id) }}" class="fw-semibold">{{ a.notice.notice_code }}</a></td>
+              <td>{{ a.user.display_name }}</td>
+              <td class="small">{{ a.user.station or '-' }} ({{ a.user.badge_number or '-' }})</td>
+              <td class="small">{{ a.remarks or '-' }}</td>
+              <td class="small">{{ a.acknowledged_at|dt }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-3 small">No police acknowledgements recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tx-card">
+  <div class="tx-card-header"><span>Published Traffic Notices ({{ notices|length }})</span></div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>Notice ID</th><th>Title</th><th>Road</th><th>Vehicles</th><th>Density</th><th>Priority</th><th>Status</th><th>Published</th><th>Acks</th><th></th></tr></thead>
+      <tbody>
+        {% for n in notices %}
+        <tr>
+          <td class="fw-bold">{{ n.notice_code }}</td>
+          <td>{{ n.title }}</td>
+          <td>{{ n.road.name }}</td>
+          <td class="fw-bold">{{ n.snapshot.get('total', 0) }}</td>
+          <td><span class="badge badge-density-{{ n.density_level }}">{{ n.density_level or '-' }}</span></td>
+          <td><span class="badge badge-priority-{{ n.priority }} text-uppercase">{{ n.priority }}</span></td>
+          <td><span class="badge {{ 'bg-success' if n.status == 'published' else 'bg-secondary' }}">{{ n.status }}</span></td>
+          <td class="small">{{ n.published_at|dt }}</td>
+          <td>{{ n.acknowledgements.count() }}</td>
+          <td><a href="{{ url_for('notices.detail', notice_id=n.id) }}" class="btn btn-sm btn-outline-primary py-0">View</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10"><div class="tx-empty">No traffic notices published yet.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

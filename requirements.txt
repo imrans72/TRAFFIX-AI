@@ -1,0 +1,17 @@
+Flask>=3.0.0
+Flask-SQLAlchemy>=3.1.0
+Flask-Login>=0.6.3
+Flask-WTF>=1.2.1
+Flask-SocketIO>=5.3.6
+simple-websocket>=1.0.0
+SQLAlchemy>=2.0.0
+WTForms>=3.1.0
+ultralytics>=8.1.0
+opencv-python>=4.9.0
+numpy>=1.26.0
+pandas>=2.2.0
+matplotlib>=3.8.0
+reportlab>=4.1.0
+lap>=0.5.12
+requests>=2.31.0
+pytest>=8.0.0

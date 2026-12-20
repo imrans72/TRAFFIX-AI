@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Configure Session #{{ s.id }}{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('analysis.index') }}">AI Detection Sessions</a></li>
+<li class="breadcrumb-item active">Configure #{{ s.id }}</li>
+{% endblock %}
+{% block content %}
+<div class="tx-card mx-auto" style="max-width: 960px;">
+  <div class="tx-card-header">
+    <span><i class="bi bi-sliders me-2 text-primary"></i>Configure AI Detection — {{ s.name }}</span>
+    <span class="badge bg-secondary">{{ s.road.name }}</span>
+  </div>
+  <div class="tx-card-body">
+    <form method="post" action="{{ url_for('analysis.start', session_id=s.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Session Name *</label>
+          <input type="text" name="name" value="{{ s.name }}" class="form-control" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Original Recording Date *</label>
+          <input type="date" name="recording_date" value="{{ s.recording_date.isoformat() if s.recording_date else '' }}" class="form-control" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Recording Start Time</label>
+          <input type="time" name="recording_time" value="{{ s.recording_start_time.strftime('%H:%M') if s.recording_start_time else '' }}" class="form-control">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Time Period</label>
+          <select name="time_period" class="form-select">
+            {% for p, desc in periods %}
+            <option value="{{ p }}" {% if s.time_period == p %}selected{% endif %}>{{ p }} ({{ desc }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Confidence Threshold</label>
+          <input type="number" name="confidence" step="0.05" min="0.05" max="0.95" value="{{ s.confidence_threshold }}" class="form-control">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">IoU Threshold</label>
+          <input type="number" name="iou" step="0.05" min="0.10" max="0.95" value="{{ s.iou_threshold }}" class="form-control">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">Annotation Interval (s)</label>
+          <input type="number" name="annotation_interval" step="0.5" min="0" max="60" value="{{ s.annotation_interval }}" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Virtual Line Orientation</label>
+          <select name="line_orientation" class="form-select">
+            <option value="horizontal" {% if s.line_orientation == 'horizontal' %}selected{% endif %}>Horizontal</option>
+            <option value="vertical" {% if s.line_orientation == 'vertical' %}selected{% endif %}>Vertical</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Line Position (0.1 – 0.9)</label>
+          <input type="number" name="line_position" step="0.05" min="0.1" max="0.9" value="{{ s.line_position }}" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Crossing Direction</label>
+          <select name="count_direction" class="form-select">
+            <option value="both" {% if s.count_direction == 'both' %}selected{% endif %}>Both Directions</option>
+            <option value="forward" {% if s.count_direction == 'forward' %}selected{% endif %}>Forward Only</option>
+            <option value="reverse" {% if s.count_direction == 'reverse' %}selected{% endif %}>Reverse Only</option>
+          </select>
+        </div>
+      </div>
+      <div class="d-flex justify-content-end gap-2 mt-4">
+        <a href="{{ url_for('analysis.detail', session_id=s.id) }}" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-success fw-semibold"><i class="bi bi-play-fill me-1"></i>Start YOLOv8 Processing</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

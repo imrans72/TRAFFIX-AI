@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — {{ title }}{% endblock %}
+{% block content %}
+<div class="tx-card mx-auto my-5" style="max-width: 540px;">
+  <div class="tx-card-body text-center py-5">
+    <div class="display-4 fw-bold text-danger mb-2">{{ code }}</div>
+    <h5 class="fw-bold mb-2">{{ title }}</h5>
+    <p class="text-muted small mb-4">{{ message }}</p>
+    <a href="{{ url_for('dashboard.root') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Return to Dashboard
+    </a>
+  </div>
+</div>
+{% endblock %}
+{% block auth_content %}
+<div class="min-vh-100 d-flex align-items-center justify-content-center p-4">
+  <div class="tx-card" style="max-width: 480px; width: 100%;">
+    <div class="tx-card-body text-center py-5">
+      <div class="display-4 fw-bold text-danger mb-2">{{ code }}</div>
+      <h5 class="fw-bold mb-2">{{ title }}</h5>
+      <p class="text-muted small mb-4">{{ message }}</p>
+      <a href="{{ url_for('auth.login') }}" class="btn btn-primary btn-sm">Return to Sign In</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

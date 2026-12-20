@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Account & Password{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Account &amp; Password</li>
+{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-person-badge me-2 text-primary"></i>User Profile</span></div>
+      <div class="tx-card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-5 text-muted">Username</dt><dd class="col-7 fw-semibold">{{ current_user.username }}</dd>
+          <dt class="col-5 text-muted">Full Name</dt><dd class="col-7">{{ current_user.full_name or '-' }}</dd>
+          <dt class="col-5 text-muted">Email</dt><dd class="col-7">{{ current_user.email }}</dd>
+          <dt class="col-5 text-muted">Role</dt><dd class="col-7"><span class="badge bg-primary text-uppercase">{{ current_user.role }}</span></dd>
+          {% if current_user.is_police %}
+          <dt class="col-5 text-muted">Badge Number</dt><dd class="col-7">{{ current_user.badge_number or '-' }}</dd>
+          <dt class="col-5 text-muted">Station / Unit</dt><dd class="col-7">{{ current_user.station or '-' }}</dd>
+          {% endif %}
+          <dt class="col-5 text-muted">Last Login</dt><dd class="col-7">{{ current_user.last_login_at|dt }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-shield-lock me-2 text-primary"></i>Change Password</span></div>
+      <div class="tx-card-body">
+        <form method="post">
+          {{ form.hidden_tag() }}
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Current Password</label>
+            {{ form.current_password(class="form-control") }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">New Password (minimum 8 characters)</label>
+            {{ form.new_password(class="form-control") }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Confirm New Password</label>
+            {{ form.confirm(class="form-control") }}
+          </div>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Update Password</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

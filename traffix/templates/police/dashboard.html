@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+{% block title %}Police Intelligence Dashboard{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Police Intelligence Dashboard</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-shield-check text-primary me-2"></i>Police Traffic Intelligence &amp; Monitoring Portal</h4>
+    <div class="text-muted small">Authorized read-only access to live high-density alerts, GPS locations, verified counts, video evidence &amp; shared PDF reports</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('police.map_view') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-geo-alt-fill me-1"></i>Traffic GPS Map</a>
+  </div>
+</div>
+
+<!-- Filter Bar: Road, Priority, Alert Status, Date -->
+<form method="get" class="tx-card p-3 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Road Corridor</label>
+      <select name="road_id" class="form-select form-select-sm">
+        <option value="">All Monitored Roads</option>
+        {% for r in roads %}
+        <option value="{{ r.id }}" {% if f.road_id == r.id %}selected{% endif %}>{{ r.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Priority Level</label>
+      <select name="priority" class="form-select form-select-sm">
+        <option value="">All Priorities</option>
+        {% for p in PRIORITIES %}
+        <option value="{{ p }}" {% if priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Alert Status</label>
+      <select name="alert_status" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        {% for st in alert_statuses %}
+        <option value="{{ st }}" {% if alert_status == st %}selected{% endif %}>{{ st|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Start Date</label>
+      <input type="date" name="start" value="{{ f.start.isoformat() if f.start else '' }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">End Date</label>
+      <input type="date" name="end" value="{{ f.end.isoformat() if f.end else '' }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-1 d-flex gap-1">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1" title="Apply Filters"><i class="bi bi-funnel"></i></button>
+      <a href="{{ url_for('police.dashboard') }}" class="btn btn-sm btn-outline-secondary" title="Reset"><i class="bi bi-x-lg"></i></a>
+    </div>
+  </div>
+</form>
+
+<!-- Approved Traffic Overview KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-red"><div class="tx-kpi-label">Active Live Alerts</div><div class="tx-kpi-value" id="policeActiveAlertsCount">{{ active_live_alerts_count }}</div><div class="tx-kpi-sub">Real-time auto-alerts</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi"><div class="tx-kpi-label">Approved Vehicles</div><div class="tx-kpi-value">{{ s.total }}</div><div class="tx-kpi-sub">{{ s.sessions }} approved session(s)</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Cars</div><div class="tx-kpi-value">{{ s.classes.car }}</div><div class="tx-kpi-sub">{{ s.percent.car }}%</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Motorcycles</div><div class="tx-kpi-value">{{ s.classes.motorcycle }}</div><div class="tx-kpi-sub">{{ s.percent.motorcycle }}%</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-amber"><div class="tx-kpi-label">Buses &amp; Trucks</div><div class="tx-kpi-value">{{ s.classes.bus + s.classes.truck }}</div><div class="tx-kpi-sub">Heavy vehicles</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-green"><div class="tx-kpi-label">Peak Traffic Hour</div><div class="tx-kpi-value">{{ '%02d:00'|format(hourly.peak_hour) if hourly.peak_hour is not none else '-' }}</div><div class="tx-kpi-sub">Approved recordings</div></div></div>
+</div>
+
+<!-- Dedicated Live Traffic Alerts Module (Real-Time via Flask-SocketIO) -->
+<div class="tx-card mb-4 border-danger">
+  <div class="tx-card-header">
+    <span><i class="bi bi-broadcast text-danger me-2"></i>Live Traffic Alerts — Automatic High/Critical Density Notifications (<span id="liveAlertTotalBadge">{{ live_alerts|length }}</span>)</span>
+    <span class="badge bg-success small" id="rtStatusBadge"><i class="bi bi-wifi me-1"></i>Real-Time Connected</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm mb-0">
+      <thead>
+        <tr>
+          <th>Alert Code</th><th>Road &amp; Location</th><th>GPS &amp; Maps</th><th>Camera</th>
+          <th>Timestamp</th><th>Density</th><th>Vehicle Counts</th><th>Priority</th>
+          <th>Evidence</th><th>Status</th><th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody id="liveAlertsTbody">
+        {% for al in live_alerts %}
+        <tr id="alertRow_{{ al.id }}">
+          <td class="fw-bold"><a href="{{ url_for('police.alert_detail', alert_id=al.id) }}" class="text-decoration-none">{{ al.alert_code }}</a></td>
+          <td>
+            <div class="fw-semibold">{{ al.road_name }}</div>
+            <div class="small text-muted">{{ al.road_location }}</div>
+          </td>
+          <td class="small">
+            {% if al.has_gps %}
+              <div>{{ al.gps_display }}</div>
+              <a href="{{ al.google_maps_url }}" target="_blank" rel="noopener" class="text-decoration-none"><i class="bi bi-geo-alt-fill text-danger"></i> Google Maps</a>
+            {% else %}
+              <span class="text-muted fst-italic">Location Not Available</span>
+            {% endif %}
+          </td>
+          <td class="small fw-semibold">{{ al.camera_code_snapshot or (al.camera.camera_code if al.camera else 'UPLOAD') }}</td>
+          <td class="small">{{ al.created_at|dt('%d %b %H:%M:%S') }}</td>
+          <td><span class="badge badge-density-{{ al.density_level }}">{{ al.density_level }}</span><div class="small text-muted">{{ al.flow_per_minute }}/m</div></td>
+          <td class="small"><strong>{{ al.total_vehicles }}</strong> ({{ al.car_count }}C/{{ al.motorcycle_count }}M/{{ al.bus_count }}B/{{ al.truck_count }}T)</td>
+          <td><span class="badge badge-priority-{{ al.priority }} text-uppercase">{{ al.priority }}</span></td>
+          <td>
+            {% if al.has_evidence %}
+              <a href="{{ url_for('police.alert_detail', alert_id=al.id) }}" class="badge bg-info text-dark text-decoration-none"><i class="bi bi-camera-video me-1"></i>Video</a>
+            {% else %}
+              <span class="text-muted small">Pending</span>
+            {% endif %}
+          </td>
+          <td><span class="badge badge-alert-{{ al.status }} text-uppercase" id="alertStatus_{{ al.id }}">{{ al.status }}</span></td>
+          <td class="text-end">
+            <a href="{{ url_for('police.alert_detail', alert_id=al.id) }}" class="btn btn-sm btn-primary py-0">Inspect</a>
+            {% if al.status == 'active' %}
+            <form method="post" action="{{ url_for('police.update_alert_status', alert_id=al.id) }}" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="status" value="acknowledged">
+              <button type="submit" class="btn btn-sm btn-success py-0">Ack</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr id="liveAlertsEmptyRow"><td colspan="11"><div class="tx-empty py-3 small">No live high-density traffic alerts match the selected filters. New alerts appear here automatically without refreshing.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Published Traffic Notices -->
+<div class="tx-card mb-4">
+  <div class="tx-card-header">
+    <span><i class="bi bi-megaphone-fill text-primary me-2"></i>Administrator-Published Traffic Notices ({{ notices|length }})</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Notice ID</th><th>Road &amp; Location</th><th>Recording Date/Time</th><th>Vehicle Counts</th>
+          <th>Density</th><th>Priority</th><th>Evidence</th><th>Acknowledgement</th><th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in notices %}
+        {% set snap = n.snapshot %}
+        {% set ack = my_acks.get(n.id) %}
+        <tr>
+          <td class="fw-bold"><a href="{{ url_for('police.notice_detail', notice_id=n.id) }}" class="text-decoration-none">{{ n.notice_code }}</a></td>
+          <td>
+            <div class="fw-semibold">{{ n.road.name }}</div>
+            <div class="small text-muted">{{ n.road.location }}</div>
+          </td>
+          <td class="small">{{ snap.get('recording_label', '-') }}</td>
+          <td class="small">
+            <strong>{{ snap.get('total', 0) }}</strong>
+            ({{ snap.get('counts', {}).get('car', 0) }}C / {{ snap.get('counts', {}).get('motorcycle', 0) }}M / {{ snap.get('counts', {}).get('bus', 0) }}B / {{ snap.get('counts', {}).get('truck', 0) }}T)
+          </td>
+          <td><span class="badge badge-density-{{ n.density_level }}">{{ n.density_level or '-' }}</span></td>
+          <td><span class="badge badge-priority-{{ n.priority }} text-uppercase">{{ n.priority }}</span></td>
+          <td>
+            {% if n.include_evidence and n.session and n.session.processed_video %}
+              <a href="{{ url_for('police.notice_detail', notice_id=n.id) }}" class="badge bg-info text-dark text-decoration-none"><i class="bi bi-camera-video me-1"></i>Video</a>
+            {% else %}
+              <span class="text-muted small">None</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if ack %}
+              <span class="badge bg-success"><i class="bi bi-check2 me-1"></i>Acknowledged {{ ack.acknowledged_at|dt('%d %b %H:%M') }}</span>
+            {% else %}
+              <span class="badge bg-warning text-dark">Pending Acknowledgement</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('police.notice_detail', notice_id=n.id) }}" class="btn btn-sm btn-primary py-0">Open &amp; Acknowledge</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9"><div class="tx-empty">No published traffic notices match the selected filters.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Approved Road-Wise Counts, Vehicle Category Distribution & Peak Traffic Periods -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Approved Road-Wise Traffic Counts &amp; Density Classification</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Road</th><th>Location</th><th>Total</th><th>Cars</th><th>Bikes</th><th>Buses</th><th>Trucks</th><th>Flow/min</th><th>Density</th></tr></thead>
+          <tbody>
+            {% for r in road_rows %}
+            <tr>
+              <td class="fw-bold">{{ r.road }}</td>
+              <td class="small">{{ r.location }}</td>
+              <td class="fw-bold">{{ r.total }}</td>
+              <td>{{ r.car }}</td>
+              <td>{{ r.motorcycle }}</td>
+              <td>{{ r.bus }}</td>
+              <td>{{ r.truck }}</td>
+              <td>{{ r.flow_per_min }}</td>
+              <td><span class="badge badge-density-{{ r.latest_density }}">{{ r.latest_density or '-' }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" class="text-center text-muted py-3 small">No approved road records yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Peak Traffic Periods &amp; Category Distribution</span></div>
+      <div class="tx-card-body">
+        <div class="row g-2 mb-3">
+          {% for p in periods %}
+          <div class="col-6">
+            <div class="border rounded p-2 bg-light d-flex justify-content-between">
+              <span class="small fw-semibold">{{ p.period }}</span>
+              <span class="fw-bold text-primary">{{ p.total }} veh</span>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <canvas id="policeClassChart" height="150"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Shared PDF Reports & Officer Acknowledgement History -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-file-earmark-pdf text-danger me-2"></i>Authorized Shared PDF Reports</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Report</th><th>Generated</th><th>Size</th><th></th></tr></thead>
+          <tbody>
+            {% for rep in shared_reports %}
+            <tr>
+              <td class="fw-semibold">Report {{ rep.report_type }}: {{ rep.title }}</td>
+              <td class="small">{{ rep.created_at|dt }}</td>
+              <td class="small">{{ rep.file_size|filesize }}</td>
+              <td class="text-end">
+                <a href="{{ url_for('police.download_report', report_id=rep.id) }}" class="btn btn-sm btn-outline-primary py-0">
+                  <i class="bi bi-download me-1"></i>Download
+                </a>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3 small">No PDF reports shared with police yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-clock-history me-2 text-primary"></i>My Alert &amp; Notice Acknowledgement History</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Code</th><th>Road</th><th>Status / Remarks</th><th>Timestamp</th></tr></thead>
+          <tbody>
+            {% for ah in alert_ack_history %}
+            <tr>
+              <td class="fw-bold"><a href="{{ url_for('police.alert_detail', alert_id=ah.alert_id) }}">{{ ah.alert.alert_code }}</a></td>
+              <td>{{ ah.alert.road_name }}</td>
+              <td class="small"><span class="badge badge-alert-{{ ah.status }} text-uppercase me-1">{{ ah.status }}</span>{{ ah.remarks or '' }}</td>
+              <td class="small">{{ ah.created_at|dt }}</td>
+            </tr>
+            {% endfor %}
+            {% for a in ack_history %}
+            <tr>
+              <td class="fw-bold"><a href="{{ url_for('police.notice_detail', notice_id=a.notice_id) }}">{{ a.notice.notice_code }}</a></td>
+              <td>{{ a.notice.road.name }}</td>
+              <td class="small">{{ a.remarks or '-' }}</td>
+              <td class="small">{{ a.acknowledged_at|dt }}</td>
+            </tr>
+            {% endfor %}
+            {% if not alert_ack_history and not ack_history %}
+            <tr><td colspan="4" class="text-center text-muted py-3 small">You have not acknowledged any alerts or notices yet.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Read-Only WhatsApp Traffic Alert Dispatch History -->
+<div class="tx-card mt-4">
+  <div class="tx-card-header">
+    <span><i class="bi bi-whatsapp text-success me-2"></i>Automatic WhatsApp Traffic Alert History (Read-Only)</span>
+    <span class="small text-muted">{{ wa_logs|length }} recent dispatch(es)</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Alert ID</th>
+          <th>Road Name</th>
+          <th>Severity</th>
+          <th>Vehicles</th>
+          <th>Recipient</th>
+          <th>Status</th>
+          <th>Delivery</th>
+          <th>Date &amp; Time</th>
+          <th>Error Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lg in wa_logs %}
+        <tr>
+          <td class="fw-semibold small">
+            {% if lg.alert_id %}
+              <a href="{{ url_for('police.alert_detail', alert_id=lg.alert_id) }}" class="text-decoration-none">{{ lg.alert_code or ('#' ~ lg.alert_id) }}</a>
+            {% else %}
+              {{ lg.alert_code or ('#' ~ lg.id) }}
+            {% endif %}
+          </td>
+          <td class="small fw-semibold">{{ lg.road_name }}</td>
+          <td><span class="badge badge-wa-{{ lg.severity }}">{{ lg.severity }}</span></td>
+          <td class="small fw-bold">{{ lg.vehicle_count }}</td>
+          <td class="small">
+            <div>{{ lg.recipient_name or '-' }}</div>
+            <div class="text-muted font-monospace">{{ lg.masked_phone }}</div>
+          </td>
+          <td><span class="badge badge-wa-{{ lg.status }}">{{ lg.status }}</span></td>
+          <td><span class="badge badge-wa-{{ lg.delivery_state }}">{{ lg.delivery_state }}</span></td>
+          <td class="small">{{ (lg.sent_at or lg.created_at)|dt('%d %b %Y %H:%M:%S') }}</td>
+          <td class="small text-danger" style="max-width:220px;">{{ lg.error_details or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-3 small">No automatic WhatsApp traffic alerts recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const cls = {{ s.classes|tojson }};
+new Chart(document.getElementById("policeClassChart"), {
+  type: "bar",
+  data: {
+    labels: ["Cars", "Motorcycles", "Buses", "Trucks"],
+    datasets: [{ label: "Approved Vehicles", data: [cls.car, cls.motorcycle, cls.bus, cls.truck], backgroundColor: ["#2563eb", "#06b6d4", "#f59e0b", "#8b5cf6"] }]
+  },
+  options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+});
+
+// Real-time insertion of automatic high-density traffic alerts via Socket.IO
+(function() {
+  const tbody = document.getElementById("liveAlertsTbody");
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+  }
+
+  function renderAlertRow(al) {
+    const gpsHtml = al.google_maps_url
+      ? '<div>' + esc(al.gps_display) + '</div><a href="' + esc(al.google_maps_url) + '" target="_blank" rel="noopener" class="text-decoration-none"><i class="bi bi-geo-alt-fill text-danger"></i> Google Maps</a>'
+      : '<span class="text-muted fst-italic">Location Not Available</span>';
+    const evHtml = al.has_evidence
+      ? '<a href="/police/alerts/' + al.id + '" class="badge bg-info text-dark text-decoration-none"><i class="bi bi-camera-video me-1"></i>Video</a>'
+      : '<span class="text-muted small">Pending</span>';
+    const ackForm = al.status === "active"
+      ? '<form method="post" action="/police/alerts/' + al.id + '/status" class="d-inline ms-1"><input type="hidden" name="csrf_token" value="' + esc(csrfToken) + '"><input type="hidden" name="status" value="acknowledged"><button type="submit" class="btn btn-sm btn-success py-0">Ack</button></form>'
+      : '';
+    return '<tr id="alertRow_' + al.id + '" class="table-warning">' +
+      '<td class="fw-bold"><a href="/police/alerts/' + al.id + '" class="text-decoration-none">' + esc(al.alert_code) + '</a></td>' +
+      '<td><div class="fw-semibold">' + esc(al.road_name) + '</div><div class="small text-muted">' + esc(al.road_location) + '</div></td>' +
+      '<td class="small">' + gpsHtml + '</td>' +
+      '<td class="small fw-semibold">' + esc(al.camera_code) + '</td>' +
+      '<td class="small">' + esc(al.created_at) + '</td>' +
+      '<td><span class="badge badge-density-' + esc(al.density_level) + '">' + esc(al.density_level) + '</span><div class="small text-muted">' + esc(al.flow_per_minute) + '/m</div></td>' +
+      '<td class="small"><strong>' + esc(al.total_vehicles) + '</strong> (' + esc(al.counts.car) + 'C/' + esc(al.counts.motorcycle) + 'M/' + esc(al.counts.bus) + 'B/' + esc(al.counts.truck) + 'T)</td>' +
+      '<td><span class="badge badge-priority-' + esc(al.priority) + ' text-uppercase">' + esc(al.priority) + '</span></td>' +
+      '<td>' + evHtml + '</td>' +
+      '<td><span class="badge badge-alert-' + esc(al.status) + ' text-uppercase" id="alertStatus_' + al.id + '">' + esc(al.status) + '</span></td>' +
+      '<td class="text-end"><a href="/police/alerts/' + al.id + '" class="btn btn-sm btn-primary py-0">Inspect</a>' + ackForm + '</td>' +
+      '</tr>';
+  }
+
+  window.addEventListener("traffix:new_alert", function(e) {
+    const al = e.detail;
+    if (!al || !tbody) return;
+    const empty = document.getElementById("liveAlertsEmptyRow");
+    if (empty) empty.remove();
+    const existing = document.getElementById("alertRow_" + al.id);
+    if (existing) existing.remove();
+    tbody.insertAdjacentHTML("afterbegin", renderAlertRow(al));
+    const cntEl = document.getElementById("policeActiveAlertsCount");
+    if (cntEl) cntEl.textContent = (parseInt(cntEl.textContent || "0", 10) || 0) + 1;
+    const totEl = document.getElementById("liveAlertTotalBadge");
+    if (totEl) totEl.textContent = (parseInt(totEl.textContent || "0", 10) || 0) + 1;
+  });
+
+  window.addEventListener("traffix:alert_updated", function(e) {
+    const al = e.detail;
+    if (!al) return;
+    const stEl = document.getElementById("alertStatus_" + al.id);
+    if (stEl) {
+      stEl.textContent = (al.status || "").toUpperCase();
+      stEl.className = "badge badge-alert-" + al.status + " text-uppercase";
+    }
+  });
+})();
+</script>
+{% endblock %}

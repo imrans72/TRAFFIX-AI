@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Live Processing Monitor{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Live Processing Monitor</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Live Video Processing Monitor</h4>
+    <div class="text-muted small">Active background jobs &amp; recent YOLOv8 detection sessions</div>
+  </div>
+  <a href="{{ url_for('analysis.upload') }}" class="btn btn-primary btn-sm"><i class="bi bi-cloud-arrow-up me-1"></i>New Video Analysis</a>
+</div>
+
+<div class="tx-card mb-4">
+  <div class="tx-card-header"><span><i class="bi bi-broadcast-pin text-info me-2"></i>Active Processing Queue</span></div>
+  <div class="tx-card-body p-0">
+    {% if active %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead><tr><th>ID</th><th>Session</th><th>Road</th><th>Status</th><th>Progress</th><th>Vehicles</th><th></th></tr></thead>
+        <tbody>
+          {% for a in active %}
+          <tr>
+            <td>#{{ a.id }}</td>
+            <td class="fw-bold">{{ a.name }}</td>
+            <td>{{ a.road.name }}</td>
+            <td><span class="badge badge-status-{{ a.status }}">{{ a.status }}</span></td>
+            <td>{{ a.progress }}%</td>
+            <td>{{ a.total_vehicles }}</td>
+            <td><a href="{{ url_for('analysis.monitor', session_id=a.id) }}" class="btn btn-sm btn-primary">Open Live Stream</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="tx-empty"><i class="bi bi-camera-video"></i>No sessions are currently processing. Select a recent session below or upload a new traffic video.</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tx-card">
+  <div class="tx-card-header"><span>Recent Analysis Sessions</span></div>
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead><tr><th>ID</th><th>Session</th><th>Road</th><th>Recording</th><th>Status</th><th>Total Counted</th><th>Density</th><th></th></tr></thead>
+      <tbody>
+        {% for s in recent %}
+        <tr>
+          <td>#{{ s.id }}</td>
+          <td class="fw-semibold">{{ s.name }}</td>
+          <td>{{ s.road.name }}</td>
+          <td class="small">{{ s.recording_label }}</td>
+          <td><span class="badge badge-status-{{ s.status }}">{{ s.status }}</span></td>
+          <td class="fw-bold">{{ s.total_vehicles }}</td>
+          <td><span class="badge badge-density-{{ s.density_level }}">{{ s.density_level or '-' }}</span></td>
+          <td>
+            <a href="{{ url_for('analysis.monitor', session_id=s.id) }}" class="btn btn-sm btn-outline-primary">Monitor / Playback</a>
+            <a href="{{ url_for('analysis.detail', session_id=s.id) }}" class="btn btn-sm btn-outline-secondary">Details</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8"><div class="tx-empty">No sessions created yet.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% block title %}Video Intelligence Upload{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('analysis.index') }}">AI Detection Sessions</a></li>
+<li class="breadcrumb-item active">Video Upload &amp; Configuration</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Video Intelligence Upload &amp; AI Configuration</h4>
+    <div class="text-muted small">Workflow: Road Selection &rarr; Video Upload &rarr; Analysis Configuration &rarr; Preview &rarr; Confirmation &rarr; Start AI Processing</div>
+  </div>
+</div>
+
+{% if not roads %}
+<div class="alert alert-warning">
+  <i class="bi bi-exclamation-triangle me-2"></i>No active roads are registered. Please <a href="{{ url_for('roads.create') }}" class="alert-link">add a road corridor</a> first.
+</div>
+{% endif %}
+
+<!-- Step 1: Road Selection & Drag-and-Drop Upload -->
+<div class="tx-card mb-4" id="stepUploadCard">
+  <div class="tx-card-header">
+    <span><span class="badge bg-primary me-2">STEP 1 &amp; 2</span>Select Road Corridor &amp; Upload Traffic Video</span>
+    <span class="small text-muted">Supported: MP4, AVI, MOV, MKV (Max {{ max_mb }} MB)</span>
+  </div>
+  <div class="tx-card-body">
+    <div class="row g-3">
+      <div class="col-md-5">
+        <label class="form-label small fw-semibold">1. Monitored Road Corridor *</label>
+        <select id="uploadRoadSelect" class="form-select">
+          <option value="">— Select active road —</option>
+          {% for r in roads %}
+          <option value="{{ r.id }}" {% if preselect == r.id %}selected{% endif %}>{{ r.name }} ({{ r.location }})</option>
+          {% endfor %}
+        </select>
+        <div class="small text-muted mt-2">
+          The original uploaded video is preserved unchanged in secure storage.
+        </div>
+      </div>
+      <div class="col-md-7">
+        <label class="form-label small fw-semibold">2. Traffic Recording File *</label>
+        <div id="dropZone" class="border border-2 border-dashed rounded-3 p-4 text-center bg-light" style="cursor:pointer;">
+          <i class="bi bi-cloud-arrow-up fs-1 text-primary d-block mb-1"></i>
+          <div class="fw-semibold">Drag &amp; drop traffic video here, or click to browse</div>
+          <div class="small text-muted" id="selectedFileLabel">MP4, AVI, MOV, MKV • Validated with OpenCV &amp; container signature check</div>
+          <input type="file" id="videoFileInput" accept=".mp4,.avi,.mov,.mkv,video/*" class="d-none">
+        </div>
+        <div class="progress mt-2 d-none" id="uploadProgressWrap" style="height: 8px;">
+          <div class="progress-bar progress-bar-striped progress-bar-animated" id="uploadProgressBar" style="width: 0%"></div>
+        </div>
+        <div id="uploadError" class="text-danger small mt-2"></div>
+        <button type="button" id="btnUploadVideo" class="btn btn-primary mt-3" disabled>
+          <i class="bi bi-upload me-1"></i>Validate &amp; Upload Video
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Step 2: Analysis Configuration + Counting Line Preview + Confirmation -->
+<div class="tx-card d-none" id="stepConfigCard">
+  <div class="tx-card-header">
+    <span><span class="badge bg-success me-2">STEP 3, 4 &amp; 5</span>Analysis Configuration, Counting-Line Preview &amp; Confirmation</span>
+    <span class="badge bg-info text-dark" id="metaBadge">Metadata Verified</span>
+  </div>
+  <div class="tx-card-body">
+    <!-- Video Metadata Strip -->
+    <div class="row g-2 mb-4 text-center">
+      <div class="col-6 col-md-2"><div class="p-2 border rounded bg-light"><div class="small text-muted">Duration</div><div class="fw-bold" id="metaDuration">-</div></div></div>
+      <div class="col-6 col-md-2"><div class="p-2 border rounded bg-light"><div class="small text-muted">Width</div><div class="fw-bold" id="metaWidth">-</div></div></div>
+      <div class="col-6 col-md-2"><div class="p-2 border rounded bg-light"><div class="small text-muted">Height</div><div class="fw-bold" id="metaHeight">-</div></div></div>
+      <div class="col-6 col-md-2"><div class="p-2 border rounded bg-light"><div class="small text-muted">FPS</div><div class="fw-bold" id="metaFps">-</div></div></div>
+      <div class="col-6 col-md-2"><div class="p-2 border rounded bg-light"><div class="small text-muted">Total Frames</div><div class="fw-bold" id="metaFrames">-</div></div></div>
+      <div class="col-6 col-md-2"><div class="p-2 border rounded bg-light"><div class="small text-muted">File Size</div><div class="fw-bold" id="metaSize">-</div></div></div>
+    </div>
+
+    <form id="startAnalysisForm" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Analysis Session Name *</label>
+              <input type="text" name="name" id="cfgSessionName" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Original Recording Date *</label>
+              <input type="date" name="recording_date" id="cfgDate" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Recording Start Time</label>
+              <input type="time" name="recording_time" id="cfgTime" class="form-control">
+              <div class="form-text small">Used for verified hourly analytics</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Time Period (if time unknown)</label>
+              <select name="time_period" class="form-select">
+                {% for p, desc in periods %}
+                <option value="{{ p }}">{{ p }} ({{ desc }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Confidence Threshold</label>
+              <input type="number" name="confidence" class="form-control" step="0.05" min="0.05" max="0.95" value="{{ defaults.conf }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">IoU Threshold</label>
+              <input type="number" name="iou" class="form-control" step="0.05" min="0.10" max="0.95" value="{{ defaults.iou }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Annotation Frame Interval (s)</label>
+              <input type="number" name="annotation_interval" class="form-control" step="0.5" min="0" max="60" value="{{ defaults.ann }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Virtual Counting Line</label>
+              <select name="line_orientation" id="cfgLineOrient" class="form-select">
+                <option value="horizontal">Horizontal Line</option>
+                <option value="vertical">Vertical Line</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Line Position (<span id="linePosVal">{{ (defaults.line * 100)|int }}%</span>)</label>
+              <input type="range" name="line_position" id="cfgLinePos" class="form-range mt-2" min="0.10" max="0.90" step="0.02" value="{{ defaults.line }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Crossing Direction</label>
+              <select name="count_direction" class="form-select">
+                <option value="both">Both Directions</option>
+                <option value="forward">Forward Only (Down / Right)</option>
+                <option value="reverse">Reverse Only (Up / Left)</option>
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">Lane / Direction Notes</label>
+              <input type="text" name="lane_notes" class="form-control" placeholder="Optional lane or camera configuration notes">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Frame Stride</label>
+              <select name="frame_stride" class="form-select">
+                <option value="1" selected>Every frame (1x)</option>
+                <option value="2">Every 2nd frame (2x faster)</option>
+                <option value="3">Every 3rd frame (3x faster)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Frame Preview with Interactive Virtual Counting Line -->
+        <div class="col-lg-6">
+          <label class="form-label small fw-semibold">First-Frame Preview &amp; Virtual Counting Line Placement</label>
+          <div class="position-relative border rounded overflow-hidden bg-dark" id="previewBox">
+            <img id="configPreviewImg" src="" alt="Video preview" class="img-fluid d-block w-100">
+            <div id="virtualLineOverlay" style="position:absolute; left:0; right:0; top:60%; height:3px; background:#00e5ff; box-shadow:0 0 8px #00e5ff; pointer-events:none;"></div>
+          </div>
+          <div class="small text-muted mt-2">
+            Adjust the slider to position the cyan virtual counting line across the active traffic lanes.
+          </div>
+        </div>
+      </div>
+
+      <hr class="my-4">
+      <div class="d-flex justify-content-between align-items-center">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="confirmCheck" required>
+          <label class="form-check-label small fw-semibold" for="confirmCheck">
+            I confirm the road selection, recording timestamp, and counting-line configuration.
+          </label>
+        </div>
+        <button type="submit" class="btn btn-success px-4 fw-semibold">
+          <i class="bi bi-play-circle-fill me-1"></i>Start YOLOv8 AI Processing
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const dropZone = document.getElementById("dropZone");
+  const fileInput = document.getElementById("videoFileInput");
+  const roadSelect = document.getElementById("uploadRoadSelect");
+  const btnUpload = document.getElementById("btnUploadVideo");
+  const fileLabel = document.getElementById("selectedFileLabel");
+  const errEl = document.getElementById("uploadError");
+  const progWrap = document.getElementById("uploadProgressWrap");
+  const progBar = document.getElementById("uploadProgressBar");
+  let chosenFile = null;
+  let currentSessionId = null;
+
+  document.getElementById("cfgDate").valueAsDate = new Date();
+
+  function updateBtnState() {
+    btnUpload.disabled = !(chosenFile && roadSelect.value);
+  }
+  roadSelect.addEventListener("change", updateBtnState);
+  dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("border-primary"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("border-primary"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("border-primary");
+    if (e.dataTransfer.files.length) {
+      chosenFile = e.dataTransfer.files[0];
+      fileLabel.textContent = chosenFile.name + " (" + (chosenFile.size / 1048576).toFixed(2) + " MB)";
+      updateBtnState();
+    }
+  });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files.length) {
+      chosenFile = fileInput.files[0];
+      fileLabel.textContent = chosenFile.name + " (" + (chosenFile.size / 1048576).toFixed(2) + " MB)";
+      updateBtnState();
+    }
+  });
+
+  btnUpload.addEventListener("click", function() {
+    errEl.textContent = "";
+    btnUpload.disabled = true;
+    progWrap.classList.remove("d-none");
+    progBar.style.width = "35%";
+
+    const fd = new FormData();
+    fd.append("road_id", roadSelect.value);
+    fd.append("video", chosenFile);
+    fd.append("csrf_token", document.querySelector('meta[name="csrf-token"]').content);
+
+    fetch("{{ url_for('analysis.upload_post') }}", {
+      method: "POST",
+      body: fd,
+      headers: { "X-Requested-With": "XMLHttpRequest" }
+    })
+    .then(async r => ({ ok: r.ok, data: await r.json() }))
+    .then(({ ok, data }) => {
+      progBar.style.width = "100%";
+      if (!ok || data.error) {
+        errEl.textContent = data.error || "Upload failed.";
+        btnUpload.disabled = false;
+        return;
+      }
+      currentSessionId = data.session_id;
+      const v = data.video;
+      document.getElementById("metaDuration").textContent = v.duration + " s";
+      document.getElementById("metaWidth").textContent = v.width + " px";
+      document.getElementById("metaHeight").textContent = v.height + " px";
+      document.getElementById("metaFps").textContent = v.fps;
+      document.getElementById("metaFrames").textContent = v.total_frames;
+      document.getElementById("metaSize").textContent = (v.size / 1048576).toFixed(2) + " MB";
+      document.getElementById("cfgSessionName").value = data.default_name;
+      document.getElementById("configPreviewImg").src = data.preview_url;
+      document.getElementById("startAnalysisForm").action = "/analysis/" + currentSessionId + "/start";
+      document.getElementById("stepConfigCard").classList.remove("d-none");
+      window.txToast("Video validated and uploaded. Configure parameters below.", "success");
+    })
+    .catch(err => {
+      errEl.textContent = "Network error while uploading: " + err;
+      btnUpload.disabled = false;
+    });
+  });
+
+  // Virtual line overlay update
+  const linePos = document.getElementById("cfgLinePos");
+  const lineOrient = document.getElementById("cfgLineOrient");
+  const overlay = document.getElementById("virtualLineOverlay");
+  const posVal = document.getElementById("linePosVal");
+
+  function syncLine() {
+    const pct = Math.round(parseFloat(linePos.value) * 100);
+    posVal.textContent = pct + "%";
+    if (lineOrient.value === "horizontal") {
+      overlay.style.left = "0";
+      overlay.style.right = "0";
+      overlay.style.top = pct + "%";
+      overlay.style.bottom = "auto";
+      overlay.style.width = "100%";
+      overlay.style.height = "3px";
+    } else {
+      overlay.style.top = "0";
+      overlay.style.bottom = "0";
+      overlay.style.left = pct + "%";
+      overlay.style.right = "auto";
+      overlay.style.width = "3px";
+      overlay.style.height = "100%";
+    }
+  }
+  linePos.addEventListener("input", syncLine);
+  lineOrient.addEventListener("change", syncLine);
+})();
+</script>
+{% endblock %}

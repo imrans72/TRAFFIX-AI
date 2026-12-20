@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ road.name }} — Road Intelligence{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('roads.index') }}">Road Intelligence</a></li>
+<li class="breadcrumb-item active">{{ road.name }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">{{ road.name }}</h4>
+    <div class="text-muted small">{{ road.location }} • {{ road.category }} • {{ road.direction or 'Direction unspecified' }} • {{ road.lanes or '?' }} lane(s)</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('analysis.upload', road_id=road.id) }}" class="btn btn-primary btn-sm"><i class="bi bi-cloud-upload me-1"></i>Analyze Video on This Road</a>
+    <a href="{{ url_for('roads.edit', road_id=road.id) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil me-1"></i>Edit</a>
+    <form method="post" action="{{ url_for('roads.toggle', road_id=road.id) }}" class="d-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-outline-warning btn-sm">{{ 'Deactivate' if road.status == 'active' else 'Activate' }}</button>
+    </form>
+    <form method="post" action="{{ url_for('roads.delete', road_id=road.id) }}" class="d-inline" data-confirm="Delete or deactivate '{{ road.name }}'? Roads with existing sessions will be safely deactivated instead of deleted.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="tx-kpi"><div class="tx-kpi-label">Total Counted Vehicles</div><div class="tx-kpi-value">{{ s.total }}</div><div class="tx-kpi-sub">{{ s.sessions }} completed session(s)</div></div></div>
+  <div class="col-md-3"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Cars / Motorcycles</div><div class="tx-kpi-value">{{ s.classes.car }} / {{ s.classes.motorcycle }}</div><div class="tx-kpi-sub">Light vehicles</div></div></div>
+  <div class="col-md-3"><div class="tx-kpi kpi-amber"><div class="tx-kpi-label">Buses / Trucks</div><div class="tx-kpi-value">{{ s.classes.bus }} / {{ s.classes.truck }}</div><div class="tx-kpi-sub">Heavy vehicles</div></div></div>
+  <div class="col-md-3"><div class="tx-kpi kpi-green"><div class="tx-kpi-label">Density Thresholds</div><div class="tx-kpi-value">{{ road.low_threshold }} / {{ road.high_threshold }}</div><div class="tx-kpi-sub">Low / High (veh/min)</div></div></div>
+</div>
+
+{% if road.description %}
+<div class="tx-card p-3 mb-4 small text-muted">{{ road.description }}</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Historical Vehicle Counts by Recording Date</span></div>
+      <div class="tx-card-body"><canvas id="roadHistoryChart" height="110"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Density Trend Breakdown</span></div>
+      <div class="tx-card-body"><canvas id="roadDensityChart" height="200"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="tx-card">
+  <div class="tx-card-header"><span>Analysis Sessions Linked to {{ road.name }}</span></div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>ID</th><th>Session Name</th><th>Recording Date/Time</th><th>Status</th><th>Total</th><th>Cars</th><th>Bikes</th><th>Buses</th><th>Trucks</th><th>Density</th><th></th></tr></thead>
+      <tbody>
+        {% for sess in sessions %}
+        <tr>
+          <td>#{{ sess.id }}</td>
+          <td class="fw-semibold">{{ sess.name }}</td>
+          <td class="small">{{ sess.recording_label }}</td>
+          <td><span class="badge badge-status-{{ sess.status }}">{{ sess.status }}</span></td>
+          <td class="fw-bold">{{ sess.total_vehicles }}</td>
+          <td>{{ sess.car_count }}</td>
+          <td>{{ sess.motorcycle_count }}</td>
+          <td>{{ sess.bus_count }}</td>
+          <td>{{ sess.truck_count }}</td>
+          <td><span class="badge badge-density-{{ sess.density_level }}">{{ sess.density_level or '-' }}</span></td>
+          <td><a href="{{ url_for('analysis.detail', session_id=sess.id) }}" class="btn btn-sm btn-outline-primary py-0">Open</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11"><div class="tx-empty">No analysis sessions recorded for this road yet.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const daily = {{ daily|tojson }};
+const density = {{ density|tojson }};
+new Chart(document.getElementById("roadHistoryChart"), {
+  type: "bar",
+  data: {
+    labels: daily.map(d => d.label),
+    datasets: [{ label: "Total Vehicles", data: daily.map(d => d.total), backgroundColor: "#2563eb" }]
+  },
+  options: { scales: { y: { beginAtZero: true } } }
+});
+new Chart(document.getElementById("roadDensityChart"), {
+  type: "doughnut",
+  data: {
+    labels: ["Low", "Medium", "High"],
+    datasets: [{ data: [density.Low, density.Medium, density.High], backgroundColor: ["#16a34a", "#f59e0b", "#dc2626"] }]
+  }
+});
+</script>
+{% endblock %}

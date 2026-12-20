@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}System Settings{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">System Settings</li>
+{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-sliders me-2 text-primary"></i>Default AI Detection &amp; Density Settings</span></div>
+      <div class="tx-card-body">
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Default Confidence Threshold</label>
+              <input type="number" name="default_confidence" step="0.05" min="0.05" max="0.95" value="{{ s.default_confidence }}" class="form-control">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Default IoU Threshold</label>
+              <input type="number" name="default_iou" step="0.05" min="0.10" max="0.95" value="{{ s.default_iou }}" class="form-control">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Default Counting Line Position (0.1–0.9)</label>
+              <input type="number" name="default_line_position" step="0.05" min="0.10" max="0.90" value="{{ s.default_line_position }}" class="form-control">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Default Annotation Capture Interval (s)</label>
+              <input type="number" name="default_annotation_interval" step="0.5" min="0" max="60" value="{{ s.default_annotation_interval }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Default Low Threshold (veh/min)</label>
+              <input type="number" name="default_low_threshold" step="1" value="{{ s.default_low_threshold }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Default High Threshold (veh/min)</label>
+              <input type="number" name="default_high_threshold" step="1" value="{{ s.default_high_threshold }}" class="form-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Live Preview Max Width (px)</label>
+              <input type="number" name="preview_max_width" step="80" min="480" max="1920" value="{{ s.preview_max_width }}" class="form-control">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary mt-4"><i class="bi bi-check2-circle me-1"></i>Save System Settings</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-database-add me-2 text-primary"></i>Legacy Project Database Import</span></div>
+      <div class="tx-card-body">
+        <p class="small text-muted">
+          Safely import road definitions, user accounts, and real-video session records from the legacy database while excluding synthetic sample records from analytics.
+        </p>
+        {% if legacy_done %}
+          <div class="alert alert-success small mb-0">
+            Legacy import completed on {{ legacy_done.value }}.
+          </div>
+        {% else %}
+          <form method="post" action="{{ url_for('admin.run_legacy_import') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-in-down me-1"></i>Run Read-Only Legacy Import</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

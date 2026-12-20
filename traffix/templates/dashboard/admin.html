@@ -1,0 +1,726 @@
+{% extends "base.html" %}
+{% block title %}Admin Command Center{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Admin Command Center</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Administrator Traffic Command Center</h4>
+    <div class="text-muted small">Real-time database telemetry, road density intelligence &amp; AI pipeline status</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('cameras.index') }}" class="btn btn-success btn-sm"><i class="bi bi-camera-video me-1"></i>Live Cameras</a>
+    <a href="{{ url_for('cameras.map_view') }}" class="btn btn-outline-info btn-sm"><i class="bi bi-geo-alt-fill me-1"></i>GPS Map</a>
+    <a href="{{ url_for('analysis.upload') }}" class="btn btn-primary btn-sm"><i class="bi bi-cloud-arrow-up me-1"></i>Upload Traffic Video</a>
+    <a href="{{ url_for('reports.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>PDF Reports</a>
+  </div>
+</div>
+
+<!-- Date & Road Filters -->
+<form method="get" class="tx-card p-3 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Road Corridor</label>
+      <select name="road_id" class="form-select form-select-sm">
+        <option value="">All Monitored Roads</option>
+        {% for r in roads %}
+        <option value="{{ r.id }}" {% if f.road_id == r.id %}selected{% endif %}>{{ r.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Recording Start Date</label>
+      <input type="date" name="start" value="{{ f.start.isoformat() if f.start else '' }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Recording End Date</label>
+      <input type="date" name="end" value="{{ f.end.isoformat() if f.end else '' }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-funnel me-1"></i>Apply Filters</button>
+      <a href="{{ url_for('dashboard.admin_dashboard') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+    </div>
+  </div>
+</form>
+
+<!-- 9 KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi">
+      <div class="tx-kpi-label">Total Vehicles</div>
+      <div class="tx-kpi-value">{{ s.total }}</div>
+      <div class="tx-kpi-sub">Unique line crossings</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-cyan">
+      <div class="tx-kpi-label">Total Cars</div>
+      <div class="tx-kpi-value">{{ s.classes.car }}</div>
+      <div class="tx-kpi-sub">{{ s.percent.car }}% of volume</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-cyan">
+      <div class="tx-kpi-label">Motorcycles</div>
+      <div class="tx-kpi-value">{{ s.classes.motorcycle }}</div>
+      <div class="tx-kpi-sub">{{ s.percent.motorcycle }}% of volume</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-amber">
+      <div class="tx-kpi-label">Total Buses</div>
+      <div class="tx-kpi-value">{{ s.classes.bus }}</div>
+      <div class="tx-kpi-sub">{{ s.percent.bus }}% of volume</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-amber">
+      <div class="tx-kpi-label">Total Trucks</div>
+      <div class="tx-kpi-value">{{ s.classes.truck }}</div>
+      <div class="tx-kpi-sub">{{ s.percent.truck }}% of volume</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-green">
+      <div class="tx-kpi-label">Monitored Roads</div>
+      <div class="tx-kpi-value">{{ s.roads_monitored }}</div>
+      <div class="tx-kpi-sub">{{ s.roads_with_data }} with analysis data</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-green">
+      <div class="tx-kpi-label">Completed Analyses</div>
+      <div class="tx-kpi-value">{{ s.sessions }}</div>
+      <div class="tx-kpi-sub">{{ s.observed_minutes }} min footage</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-red">
+      <div class="tx-kpi-label">High-Density Roads</div>
+      <div class="tx-kpi-value">{{ s.high_density_roads }}</div>
+      <div class="tx-kpi-sub">Above road threshold</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="tx-kpi kpi-amber">
+      <div class="tx-kpi-label">Pending Reviews</div>
+      <div class="tx-kpi-value">{{ s.pending_annotations }}</div>
+      <div class="tx-kpi-sub">{{ w.pending_frames }} frame(s) queued</div>
+    </div>
+  </div>
+</div>
+
+<!-- Live Camera & Automatic Police Alert Intelligence Strip -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="tx-kpi">
+      <div class="tx-kpi-label">Registered Cameras</div>
+      <div class="tx-kpi-value">{{ ls.total_cameras }}</div>
+      <div class="tx-kpi-sub">{{ ls.monitored_roads_live }} road(s) assigned</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="tx-kpi kpi-green">
+      <div class="tx-kpi-label">Active Cameras</div>
+      <div class="tx-kpi-value">{{ ls.active_cameras }}</div>
+      <div class="tx-kpi-sub">Streaming live YOLO</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="tx-kpi kpi-amber">
+      <div class="tx-kpi-label">Disconnected Cameras</div>
+      <div class="tx-kpi-value">{{ ls.disconnected_cameras }}</div>
+      <div class="tx-kpi-sub">Active configs offline</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="tx-kpi kpi-cyan">
+      <div class="tx-kpi-label">Live Camera Vehicles</div>
+      <div class="tx-kpi-value">{{ ls.live_totals.total }}</div>
+      <div class="tx-kpi-sub">{{ ls.live_totals.car }}C / {{ ls.live_totals.motorcycle }}M / {{ ls.live_totals.bus }}B / {{ ls.live_totals.truck }}T</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="tx-kpi kpi-red">
+      <div class="tx-kpi-label">Active Traffic Alerts</div>
+      <div class="tx-kpi-value">{{ ls.active_alerts }}</div>
+      <div class="tx-kpi-sub">{{ ls.high_density_live_roads }} high-density road(s)</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="tx-kpi kpi-red">
+      <div class="tx-kpi-label">Unacked Police Alerts</div>
+      <div class="tx-kpi-value">{{ ls.unacked_alerts }}</div>
+      <div class="tx-kpi-sub">Awaiting officer ack</div>
+    </div>
+  </div>
+</div>
+
+<!-- 6 Dashboard Visualizations -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Vehicle Category Distribution</span></div>
+      <div class="tx-card-body"><canvas id="chartCategory" height="220"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Road-Wise Traffic Comparison</span></div>
+      <div class="tx-card-body"><canvas id="chartRoad" height="105"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Hourly Traffic Volume (Verified Recording Timestamps)</span></div>
+      <div class="tx-card-body"><canvas id="chartHourly" height="125"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Daily &amp; Weekly Traffic Trends</span></div>
+      <div class="tx-card-body"><canvas id="chartTrends" height="125"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Traffic Density Distribution</span></div>
+      <div class="tx-card-body"><canvas id="chartDensity" height="200"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Analysis Activity Timeline (30 Days)</span></div>
+      <div class="tx-card-body"><canvas id="chartActivity" height="95"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Operational Widgets -->
+<div class="row g-3">
+  <!-- Currently Processing & Recently Uploaded -->
+  <div class="col-lg-6">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header">
+        <span><i class="bi bi-broadcast-pin text-info me-2"></i>Currently Processing Sessions</span>
+        <a href="{{ url_for('analysis.monitor_index') }}" class="btn btn-sm btn-outline-primary py-0">Live Monitor</a>
+      </div>
+      <div class="tx-card-body p-0">
+        {% if w.processing %}
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Session</th><th>Road</th><th>Status</th><th>Progress</th><th></th></tr></thead>
+            <tbody>
+              {% for p in w.processing %}
+              <tr>
+                <td class="fw-semibold">{{ p.name }}</td>
+                <td>{{ p.road.name }}</td>
+                <td><span class="badge badge-status-{{ p.status }}">{{ p.status }}</span></td>
+                <td>{{ p.progress }}%</td>
+                <td><a href="{{ url_for('analysis.monitor', session_id=p.id) }}" class="btn btn-xs btn-primary btn-sm py-0">Watch Live</a></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="tx-empty py-3"><div class="small">No active video processing jobs right now.</div></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="tx-card">
+      <div class="tx-card-header">
+        <span><i class="bi bi-check2-all text-success me-2"></i>Recently Completed Analyses</span>
+        <a href="{{ url_for('analysis.index') }}" class="small text-decoration-none">View all</a>
+      </div>
+      <div class="tx-card-body p-0">
+        {% if w.completed %}
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Session</th><th>Road</th><th>Vehicles</th><th>Density</th><th>Review</th></tr></thead>
+            <tbody>
+              {% for c in w.completed %}
+              <tr>
+                <td><a href="{{ url_for('analysis.detail', session_id=c.id) }}" class="fw-semibold text-decoration-none">{{ c.name }}</a></td>
+                <td>{{ c.road.name }}</td>
+                <td class="fw-bold">{{ c.total_vehicles }}</td>
+                <td><span class="badge badge-density-{{ c.density_level }}">{{ c.density_level or '-' }}</span></td>
+                <td><span class="badge badge-status-{{ c.review_status }}">{{ c.review_status }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="tx-empty py-3"><div class="small">No completed analyses yet. Upload a video to begin.</div></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts, Pending Annotations, Notices, Failed Jobs -->
+  <div class="col-lg-6">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header">
+        <span><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>High-Priority Traffic Alerts &amp; Recent Police Notices</span>
+        <a href="{{ url_for('notices.index') }}" class="small text-decoration-none">Manage Notices</a>
+      </div>
+      <div class="tx-card-body p-0">
+        {% if w.notices %}
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Code</th><th>Road</th><th>Priority</th><th>Density</th><th>Acks</th></tr></thead>
+            <tbody>
+              {% for n in w.notices %}
+              <tr>
+                <td><a href="{{ url_for('notices.detail', notice_id=n.id) }}" class="fw-semibold text-decoration-none">{{ n.notice_code }}</a></td>
+                <td>{{ n.road.name }}</td>
+                <td><span class="badge badge-priority-{{ n.priority }} text-uppercase">{{ n.priority }}</span></td>
+                <td><span class="badge badge-density-{{ n.density_level }}">{{ n.density_level or '-' }}</span></td>
+                <td>{{ n.acknowledgements.count() }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="tx-empty py-3"><div class="small">No police notices published yet.</div></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="tx-card h-100">
+          <div class="tx-card-header"><span>Pending Annotation Reviews</span></div>
+          <div class="tx-card-body">
+            {% if w.pending_sessions %}
+              <ul class="list-unstyled mb-0 small">
+                {% for ps in w.pending_sessions %}
+                <li class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                  <span class="text-truncate me-2">{{ ps.name }}</span>
+                  <a href="{{ url_for('annotations.index', session_id=ps.id) }}" class="btn btn-sm btn-outline-primary py-0">Review</a>
+                </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <div class="text-muted small">All extracted frames have been reviewed.</div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="tx-card h-100">
+          <div class="tx-card-header"><span>Failed Processing Jobs</span></div>
+          <div class="tx-card-body">
+            {% if w.failed %}
+              <ul class="list-unstyled mb-0 small">
+                {% for fl in w.failed %}
+                <li class="py-1 border-bottom">
+                  <a href="{{ url_for('analysis.detail', session_id=fl.id) }}" class="fw-semibold text-danger text-decoration-none">{{ fl.name }}</a>
+                  <div class="text-muted text-truncate">{{ fl.error_message }}</div>
+                </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <div class="text-muted small">No failed jobs recorded.</div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Live Camera Monitoring Sessions, Annotated Recordings & Active Automatic Alerts -->
+<div class="row g-3 mt-1">
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <span><i class="bi bi-broadcast text-danger me-2"></i>Active Auto Police Alerts</span>
+        <a href="{{ url_for('cameras.map_view') }}" class="small text-decoration-none">GPS Map</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Alert</th><th>Road</th><th>Priority</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for al in w.live_alerts %}
+            <tr>
+              <td class="fw-semibold small">{{ al.alert_code }}</td>
+              <td class="small">{{ al.road_name }}<div class="text-muted">{{ al.total_vehicles }} veh</div></td>
+              <td><span class="badge badge-priority-{{ al.priority }} text-uppercase">{{ al.priority }}</span></td>
+              <td><span class="badge badge-alert-{{ al.status }} text-uppercase">{{ al.status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3 small">No active automatic alerts.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <span><i class="bi bi-camera-video text-success me-2"></i>Recent Live Camera Sessions</span>
+        <a href="{{ url_for('cameras.index') }}" class="small text-decoration-none">Live Cameras</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Camera</th><th>Road</th><th>Vehicles</th><th>Density</th></tr></thead>
+          <tbody>
+            {% for lsess in w.recent_live_sessions %}
+            <tr>
+              <td class="fw-semibold small">{{ lsess.camera.camera_code if lsess.camera else '-' }}</td>
+              <td class="small">{{ lsess.road.name if lsess.road else '-' }}</td>
+              <td class="fw-bold">{{ lsess.total_vehicles }}</td>
+              <td><span class="badge badge-density-{{ lsess.peak_density }}">{{ lsess.peak_density or '-' }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3 small">No live camera sessions yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <span><i class="bi bi-film text-primary me-2"></i>Recent Annotated Recordings</span>
+        <a href="{{ url_for('cameras.index') }}" class="small text-decoration-none">All</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Rec</th><th>Road</th><th>Density</th><th class="text-end">File</th></tr></thead>
+          <tbody>
+            {% for rec in w.recent_recordings %}
+            <tr>
+              <td class="fw-semibold small">#{{ rec.id }} ({{ rec.camera.camera_code if rec.camera else '-' }})</td>
+              <td class="small">{{ rec.road.name if rec.road else '-' }}</td>
+              <td><span class="badge badge-density-{{ rec.density_level }}">{{ rec.density_level or '-' }}</span></td>
+              <td class="text-end">
+                {% if rec.status == 'completed' and rec.annotated_video_path %}
+                <a href="{{ url_for('cameras.recording_video', rec_id=rec.id, download=1) }}" class="btn btn-sm btn-outline-success py-0">DL</a>
+                {% else %}
+                <span class="small text-muted">{{ rec.status }}</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3 small">No live camera recordings yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Automatic WhatsApp Traffic Alert Settings & History -->
+<div id="whatsappSettingsSection" class="tx-card mt-4">
+  <div class="tx-card-header flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2">
+      <i class="bi bi-whatsapp text-success fs-5"></i>
+      <span>Automatic WhatsApp Traffic Alert Settings &amp; Dispatch History</span>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span id="waConnectionBadge" class="badge badge-wa-{{ wa.status.status }}">
+        <i class="bi bi-circle-fill me-1" style="font-size:0.55rem;"></i>{{ wa.status.status }}
+      </span>
+      <form method="post" action="{{ url_for('whatsapp.test_connection') }}" class="d-inline" id="waTestConnForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-success py-0" id="waTestConnBtn">
+          <i class="bi bi-arrow-repeat me-1"></i>Test Connection
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="tx-card-body">
+    {% if wa.feedback %}
+    <div id="waFeedbackAlert" class="alert alert-{{ 'danger' if wa.feedback.category == 'error' else wa.feedback.category }} alert-dismissible fade show py-2 px-3 small mb-3 shadow-sm" role="alert">
+      <i class="bi bi-{% if wa.feedback.category == 'success' %}check-circle-fill{% elif wa.feedback.category in ('danger', 'error') %}exclamation-octagon-fill{% elif wa.feedback.category == 'warning' %}exclamation-triangle-fill{% else %}info-circle-fill{% endif %} me-1"></i>
+      <strong>{{ wa.feedback.message }}</strong>
+      <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endif %}
+
+    <div id="waStatusBanner" class="alert {% if wa.status.connected %}alert-success{% elif wa.status.status == 'INITIALIZING' %}alert-warning{% else %}alert-secondary{% endif %} py-2 px-3 small mb-3">
+      {% if wa.status.connected %}
+        <i class="bi bi-check-circle-fill me-1"></i>
+        <strong>WhatsApp Web Connected</strong> ({{ wa.service_url }}). Automatic alerts dispatch on <strong>HIGH</strong> and <strong>CRITICAL</strong> traffic only.
+      {% elif wa.status.status == 'INITIALIZING' %}
+        <i class="bi bi-hourglass-split me-1"></i>
+        <strong>WhatsApp Service Initializing</strong>.
+        {% if wa.status.qr_pending %}Scan the QR code in the Node.js <code>whatsapp-service</code> terminal using WhatsApp &rarr; Linked Devices.{% endif %}
+      {% else %}
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        <strong>WhatsApp Disconnected:</strong> {{ wa.status.last_error or 'Start the local Node.js service (cd whatsapp-service && npm start) and scan the QR code.' }}
+      {% endif %}
+    </div>
+
+    <div class="row g-3 mb-4">
+      <!-- Enable/Disable & Cooldown Settings -->
+      <div class="col-lg-5">
+        <div class="border rounded p-3 h-100 bg-light">
+          <h6 class="fw-bold mb-2"><i class="bi bi-sliders me-1 text-primary"></i>Alert Trigger &amp; Cooldown Controls</h6>
+          <p class="text-muted small mb-3">
+            LOW &amp; MEDIUM traffic never trigger WhatsApp alerts. HIGH and CRITICAL congestion dispatch automatically with road-wise cooldown and escalation override.
+          </p>
+          <form method="post" action="{{ url_for('whatsapp.update_settings') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-check form-switch mb-3">
+              <input class="form-check-input" type="checkbox" id="waAlertsEnabled" name="whatsapp_alerts_enabled" value="1" {% if wa.enabled %}checked{% endif %}>
+              <label class="form-check-label fw-semibold" for="waAlertsEnabled">Enable Automatic WhatsApp Alerts</label>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-6">
+                <label class="form-label small fw-semibold mb-1" for="waCooldown">Road Cooldown (sec)</label>
+                <input type="number" id="waCooldown" name="whatsapp_alert_cooldown_seconds" min="15" max="3600" value="{{ wa.cooldown }}" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small fw-semibold mb-1" for="waRetries">Max Retries</label>
+                <input type="number" id="waRetries" name="whatsapp_max_retries" min="0" max="5" value="{{ wa.max_retries }}" class="form-control form-control-sm" required>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save me-1"></i>Save WhatsApp Settings</button>
+          </form>
+
+          <hr class="my-3">
+          <h6 class="fw-bold mb-2"><i class="bi bi-send-check me-1 text-success"></i>Send Test WhatsApp Message</h6>
+          <form method="post" action="{{ url_for('whatsapp.test_message') }}" class="row g-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-md-7">
+              <label class="form-label small fw-semibold mb-1">Target Police Recipient</label>
+              <select name="recipient_id" class="form-select form-select-sm">
+                <option value="">-- Use manual number below --</option>
+                {% for rec in wa.recipients %}
+                <option value="{{ rec.id }}">{{ rec.name }} ({{ rec.masked_phone }}){% if not rec.is_active %} [Paused]{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold mb-1">Or Manual Number</label>
+              <input type="text" name="custom_phone" placeholder="+919876543210" class="form-control form-control-sm">
+            </div>
+            <div class="col-12">
+              <button type="submit" class="btn btn-sm btn-success w-100"><i class="bi bi-whatsapp me-1"></i>Send Test Message</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Authorized Police WhatsApp Numbers -->
+      <div class="col-lg-7">
+        <div class="border rounded p-3 h-100">
+          <h6 class="fw-bold mb-2"><i class="bi bi-people-fill me-1 text-primary"></i>Authorized Traffic Police WhatsApp Numbers ({{ wa.recipients|length }})</h6>
+          <form id="waAddRecipientForm" method="post" action="{{ url_for('whatsapp.add_recipient') }}" class="row g-2 align-items-end mb-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold mb-1" for="waRecName">Officer / Unit Name</label>
+              <input type="text" id="waRecName" name="name" value="{{ wa.form_data.get('name', '') }}" placeholder="Traffic Control HQ" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1" for="waRecPhone">WhatsApp Number (E.164)</label>
+              <input type="text" id="waRecPhone" name="phone_number" value="{{ wa.form_data.get('phone_number', '') }}" placeholder="+919876543210" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold mb-1" for="waRecStation">Station / Zone</label>
+              <input type="text" id="waRecStation" name="station" value="{{ wa.form_data.get('station', '') }}" placeholder="Central Division" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-2">
+              <input type="hidden" name="is_active" value="1">
+              <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Add</button>
+            </div>
+          </form>
+          <div class="form-text small text-muted mb-3">
+            Use international E.164 format starting with <code>+</code> and country code (e.g., <code>+919876543210</code>).
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+              <thead>
+                <tr><th>Officer / Unit</th><th>WhatsApp Number</th><th>Station</th><th>State</th><th class="text-end">Actions</th></tr>
+              </thead>
+              <tbody>
+                {% for rec in wa.recipients %}
+                <tr>
+                  <td class="fw-semibold small">{{ rec.name }}</td>
+                  <td class="small font-monospace">{{ rec.masked_phone }}</td>
+                  <td class="small text-muted">{{ rec.station or '-' }}</td>
+                  <td>
+                    {% if rec.is_active %}
+                      <span class="badge badge-wa-CONNECTED">Active</span>
+                    {% else %}
+                      <span class="badge bg-secondary">Paused</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-end text-nowrap">
+                    <button type="button" class="btn btn-sm btn-outline-primary py-0" data-bs-toggle="collapse" data-bs-target="#editWaRec_{{ rec.id }}">Edit</button>
+                    <form method="post" action="{{ url_for('whatsapp.delete_recipient', recipient_id=rec.id) }}" class="d-inline" onsubmit="return confirm('Remove this police WhatsApp recipient?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn btn-sm btn-outline-danger py-0">Delete</button>
+                    </form>
+                  </td>
+                </tr>
+                <tr class="collapse bg-light" id="editWaRec_{{ rec.id }}">
+                  <td colspan="5">
+                    <form method="post" action="{{ url_for('whatsapp.edit_recipient', recipient_id=rec.id) }}" class="row g-2 align-items-center py-1">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <div class="col-md-3">
+                        <input type="text" name="name" value="{{ rec.name }}" class="form-control form-control-sm" required>
+                      </div>
+                      <div class="col-md-3">
+                        <input type="text" name="phone_number" value="{{ rec.phone_number }}" class="form-control form-control-sm" required>
+                      </div>
+                      <div class="col-md-3">
+                        <input type="text" name="station" value="{{ rec.station or '' }}" placeholder="Station" class="form-control form-control-sm">
+                      </div>
+                      <div class="col-md-1">
+                        <div class="form-check">
+                          <input class="form-check-input" type="checkbox" name="is_active" value="1" id="editWaAct_{{ rec.id }}" {% if rec.is_active %}checked{% endif %}>
+                          <label class="form-check-label small" for="editWaAct_{{ rec.id }}">On</label>
+                        </div>
+                      </div>
+                      <div class="col-md-2 text-end">
+                        <button type="submit" class="btn btn-sm btn-primary py-0">Update</button>
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted py-3 small">No authorized police WhatsApp numbers configured yet. Add one above in international format (e.g., +919876543210).</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- WhatsApp Alert History Table -->
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="fw-bold mb-0"><i class="bi bi-clock-history me-1 text-primary"></i>WhatsApp Alert Dispatch History (Latest {{ wa.logs|length }})</h6>
+      <span class="small text-muted">Distinguishes WhatsApp Web submission (<code>SUBMITTED</code>) from handset confirmation (<code>DELIVERED</code> / <code>READ</code>)</span>
+    </div>
+    <div class="table-responsive border rounded">
+      <table class="table table-sm table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Alert ID</th>
+            <th>Road Name</th>
+            <th>Severity</th>
+            <th>Vehicles</th>
+            <th>Recipient</th>
+            <th>Status</th>
+            <th>Delivery</th>
+            <th>Date &amp; Time</th>
+            <th>Error Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for lg in wa.logs %}
+          <tr>
+            <td class="fw-semibold small">{{ lg.alert_code or ('#' ~ lg.id) }}</td>
+            <td class="small">{{ lg.road_name }}</td>
+            <td><span class="badge badge-wa-{{ lg.severity }}">{{ lg.severity }}</span></td>
+            <td class="small fw-bold">{{ lg.vehicle_count }}</td>
+            <td class="small">
+              <div>{{ lg.recipient_name or '-' }}</div>
+              <div class="text-muted font-monospace">{{ lg.masked_phone }}</div>
+            </td>
+            <td>
+              <span class="badge badge-wa-{{ lg.status }}">{{ lg.status }}</span>
+              {% if lg.attempt_count and lg.attempt_count > 1 %}
+                <div class="text-muted" style="font-size:0.7rem;">{{ lg.attempt_count }} tries</div>
+              {% endif %}
+            </td>
+            <td><span class="badge badge-wa-{{ lg.delivery_state }}">{{ lg.delivery_state }}</span></td>
+            <td class="small">{{ (lg.sent_at or lg.created_at)|dt('%d %b %Y %H:%M:%S') }}</td>
+            <td class="small text-danger" style="max-width:240px;">{{ lg.error_details or '-' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" class="text-center text-muted py-3 small">No WhatsApp alerts dispatched yet. Alerts will appear here automatically on HIGH or CRITICAL traffic.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const params = new URLSearchParams(window.location.search);
+  fetch("{{ url_for('dashboard.api_dashboard') }}?" + params.toString())
+    .then(r => r.json())
+    .then(data => {
+      const c = data.summary.classes;
+      new Chart(document.getElementById("chartCategory"), {
+        type: "doughnut",
+        data: {
+          labels: ["Car", "Motorcycle", "Bus", "Truck"],
+          datasets: [{ data: [c.car, c.motorcycle, c.bus, c.truck], backgroundColor: ["#2563eb", "#06b6d4", "#f59e0b", "#8b5cf6"] }]
+        },
+        options: { plugins: { legend: { position: "bottom" } } }
+      });
+
+      new Chart(document.getElementById("chartRoad"), {
+        type: "bar",
+        data: {
+          labels: data.roads.map(r => r.road),
+          datasets: [
+            { label: "Cars", data: data.roads.map(r => r.car), backgroundColor: "#2563eb" },
+            { label: "Motorcycles", data: data.roads.map(r => r.motorcycle), backgroundColor: "#06b6d4" },
+            { label: "Buses", data: data.roads.map(r => r.bus), backgroundColor: "#f59e0b" },
+            { label: "Trucks", data: data.roads.map(r => r.truck), backgroundColor: "#8b5cf6" }
+          ]
+        },
+        options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+      });
+
+      new Chart(document.getElementById("chartHourly"), {
+        type: "line",
+        data: {
+          labels: data.hourly.labels,
+          datasets: [{ label: "Vehicles (Verified Recording Time)", data: data.hourly.counts, borderColor: "#2563eb", backgroundColor: "rgba(37,99,235,0.12)", fill: true, tension: 0.3 }]
+        },
+        options: { scales: { y: { beginAtZero: true } } }
+      });
+
+      new Chart(document.getElementById("chartTrends"), {
+        type: "bar",
+        data: {
+          labels: data.daily.map(d => d.label),
+          datasets: [{ label: "Daily Total Vehicles", data: data.daily.map(d => d.total), backgroundColor: "#06b6d4" }]
+        },
+        options: { scales: { y: { beginAtZero: true } } }
+      });
+
+      new Chart(document.getElementById("chartDensity"), {
+        type: "pie",
+        data: {
+          labels: ["Low Traffic", "Medium Traffic", "High Traffic"],
+          datasets: [{ data: [data.density.Low, data.density.Medium, data.density.High], backgroundColor: ["#16a34a", "#f59e0b", "#dc2626"] }]
+        },
+        options: { plugins: { legend: { position: "bottom" } } }
+      });
+
+      new Chart(document.getElementById("chartActivity"), {
+        type: "bar",
+        data: {
+          labels: data.activity.labels,
+          datasets: [
+            { label: "Completed", data: data.activity.completed, backgroundColor: "#16a34a" },
+            { label: "Failed", data: data.activity.failed, backgroundColor: "#dc2626" }
+          ]
+        },
+        options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+      });
+    });
+})();
+</script>
+{% endblock %}

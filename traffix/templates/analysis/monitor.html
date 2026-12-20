@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Live Processing Preview — #{{ s.id }}{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('analysis.index') }}">AI Detection Sessions</a></li>
+<li class="breadcrumb-item active">Live Processing Monitor #{{ s.id }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">{{ s.name }}</h4>
+    <div class="text-muted small">
+      Road: <strong>{{ s.road.name }}</strong> ({{ s.road.location }}) • Recording: <strong>{{ s.recording_label }}</strong>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <span class="badge fs-6 badge-status-{{ s.status }}" id="statusBadge">{{ s.status|upper }}</span>
+    {% if s.status in ('queued', 'processing') %}
+    <form method="post" action="{{ url_for('analysis.cancel', session_id=s.id) }}" data-confirm="Cancel this processing job?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-stop-circle me-1"></i>Cancel Job</button>
+    </form>
+    {% endif %}
+    <a href="{{ url_for('analysis.detail', session_id=s.id) }}" class="btn btn-sm btn-outline-primary" id="btnViewResults">
+      <i class="bi bi-box-arrow-up-right me-1"></i>Full Session Details
+    </a>
+  </div>
+</div>
+
+<div id="errorAlert" class="alert alert-danger {% if not s.error_message %}d-none{% endif %}">
+  <i class="bi bi-exclamation-octagon-fill me-2"></i><span id="errorText">{{ s.error_message }}</span>
+</div>
+
+<div class="row g-3">
+  <!-- Central Live Annotated Video Display -->
+  <div class="col-lg-8">
+    <div class="tx-card overflow-hidden">
+      <div class="tx-live-banner">
+        <div>
+          <span class="tx-pulse-dot" id="liveDot"></span>
+          <span>LIVE PROCESSING PREVIEW — UPLOADED TRAFFIC RECORDING</span>
+        </div>
+        <span class="badge bg-info text-dark" id="fpsBadge">{{ s.processing_fps or 0 }} FPS</span>
+      </div>
+
+      <div class="tx-video-stage" id="videoStage">
+        {% if s.status == 'completed' and s.processed_video %}
+          <video id="finalVideoPlayer" controls autoplay muted playsinline src="{{ url_for('analysis.video', session_id=s.id) }}"></video>
+        {% else %}
+          <img id="mjpegStreamImg" src="{{ url_for('analysis.stream', session_id=s.id) }}" alt="Live annotated YOLOv8 stream">
+        {% endif %}
+      </div>
+
+      <div class="p-3 bg-light border-top">
+        <div class="d-flex justify-content-between small fw-semibold mb-1">
+          <span>Frame Progress: <span id="framesProcessed">{{ s.frames_processed }}</span> / <span id="totalFrames">{{ s.total_frames }}</span> frames</span>
+          <span id="progressPct">{{ s.progress }}%</span>
+        </div>
+        <div class="progress" style="height: 10px;">
+          <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="progressBar" style="width: {{ s.progress }}%"></div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mt-2 small text-muted">
+          <span>Green bounding boxes, class labels, confidence scores &amp; ByteTrack IDs drawn directly via OpenCV</span>
+          <a href="{{ url_for('analysis.video', session_id=s.id, download=1) }}" id="btnDownloadVideo"
+             class="btn btn-sm btn-success {% if s.status != 'completed' %}d-none{% endif %}">
+            <i class="bi bi-download me-1"></i>Download Annotated Video
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Telemetry Panel -->
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <span><i class="bi bi-activity text-primary me-2"></i>Live Telemetry &amp; Unique Counts</span>
+      </div>
+      <div class="tx-card-body">
+        <div class="p-3 rounded-3 mb-3 text-white text-center" style="background: linear-gradient(135deg, #0b1736, #1d4ed8);">
+          <div class="small text-uppercase opacity-75 fw-semibold">Total Unique Vehicles Counted</div>
+          <div class="display-5 fw-bold" id="telTotal">{{ s.total_vehicles }}</div>
+          <div class="small text-info">Virtual Line Crossings</div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <div class="p-2 border rounded bg-light">
+              <div class="small text-muted">Cars</div>
+              <div class="fs-4 fw-bold text-primary" id="telCar">{{ s.car_count }}</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-2 border rounded bg-light">
+              <div class="small text-muted">Motorcycles</div>
+              <div class="fs-4 fw-bold text-info" id="telMotorcycle">{{ s.motorcycle_count }}</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-2 border rounded bg-light">
+              <div class="small text-muted">Buses</div>
+              <div class="fs-4 fw-bold text-warning" id="telBus">{{ s.bus_count }}</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-2 border rounded bg-light">
+              <div class="small text-muted">Trucks</div>
+              <div class="fs-4 fw-bold text-secondary" id="telTruck">{{ s.truck_count }}</div>
+            </div>
+          </div>
+        </div>
+
+        <dl class="row small mb-0">
+          <dt class="col-6 text-muted">Processing Status</dt>
+          <dd class="col-6 fw-bold text-uppercase" id="telStatus">{{ s.status }}</dd>
+
+          <dt class="col-6 text-muted">Unique Tracked IDs</dt>
+          <dd class="col-6 fw-semibold" id="telTracks">{{ s.unique_tracks }}</dd>
+
+          <dt class="col-6 text-muted">Frame-Level Detections</dt>
+          <dd class="col-6 fw-semibold" id="telFrameDet">{{ s.frame_detections }}</dd>
+
+          <dt class="col-6 text-muted">Processing Speed</dt>
+          <dd class="col-6 fw-semibold"><span id="telFps">{{ s.processing_fps }}</span> FPS</dd>
+
+          <dt class="col-6 text-muted">Current Road</dt>
+          <dd class="col-6 fw-semibold">{{ s.road.name }}</dd>
+
+          <dt class="col-6 text-muted">Recording Timestamp</dt>
+          <dd class="col-6">{{ s.recording_label }}</dd>
+
+          <dt class="col-6 text-muted">Density Estimate</dt>
+          <dd class="col-6"><span class="badge badge-density-{{ s.density_level }}" id="telDensity">{{ s.density_level or 'Calculating...' }}</span></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const statusUrl = "{{ url_for('analysis.status', session_id=s.id) }}";
+  let finished = {{ 'true' if s.status in ('completed', 'failed', 'cancelled') else 'false' }};
+
+  function pollStatus() {
+    if (finished) return;
+    fetch(statusUrl)
+      .then(r => r.json())
+      .then(d => {
+        document.getElementById("telTotal").textContent = d.total;
+        if (d.counts) {
+          document.getElementById("telCar").textContent = d.counts.car;
+          document.getElementById("telMotorcycle").textContent = d.counts.motorcycle;
+          document.getElementById("telBus").textContent = d.counts.bus;
+          document.getElementById("telTruck").textContent = d.counts.truck;
+        }
+        document.getElementById("framesProcessed").textContent = d.frames_processed;
+        document.getElementById("totalFrames").textContent = d.total_frames;
+        document.getElementById("progressPct").textContent = d.progress + "%";
+        document.getElementById("progressBar").style.width = d.progress + "%";
+        document.getElementById("telStatus").textContent = d.status;
+        document.getElementById("statusBadge").textContent = (d.status || "").toUpperCase();
+        document.getElementById("telFps").textContent = d.processing_fps || 0;
+        document.getElementById("fpsBadge").textContent = (d.processing_fps || 0) + " FPS";
+        document.getElementById("telTracks").textContent = d.unique_tracks || 0;
+        document.getElementById("telFrameDet").textContent = d.frame_detections || 0;
+        if (d.density) {
+          const el = document.getElementById("telDensity");
+          el.textContent = d.density + (d.flow_per_minute !== undefined && d.flow_per_minute !== null ? " (" + d.flow_per_minute + "/min)" : "");
+          el.className = "badge badge-density-" + d.density;
+        }
+        if (d.error) {
+          document.getElementById("errorAlert").classList.remove("d-none");
+          document.getElementById("errorText").textContent = d.error;
+        }
+        if (d.status === "completed") {
+          finished = true;
+          document.getElementById("progressBar").classList.remove("progress-bar-animated");
+          document.getElementById("btnDownloadVideo").classList.remove("d-none");
+          const stage = document.getElementById("videoStage");
+          if (d.video_url && !document.getElementById("finalVideoPlayer")) {
+            stage.innerHTML = '<video id="finalVideoPlayer" controls autoplay muted playsinline src="' + d.video_url + '"></video>';
+          }
+          window.txToast("AI video processing completed! Final annotated video is ready.", "success");
+        } else if (d.status === "failed" || d.status === "cancelled") {
+          finished = true;
+          document.getElementById("progressBar").classList.remove("progress-bar-animated");
+        }
+      })
+      .catch(() => {});
+  }
+
+  if (!finished) {
+    setInterval(pollStatus, 900);
+  }
+})();
+</script>
+{% endblock %}

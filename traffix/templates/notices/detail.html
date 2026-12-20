@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ notice.notice_code }} — Notice Detail{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('notices.index') }}">Police Traffic Notices</a></li>
+<li class="breadcrumb-item active">{{ notice.notice_code }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">{{ notice.notice_code }} — {{ notice.title }}</h4>
+    <div class="text-muted small">Published {{ notice.published_at|dt }} by {{ notice.published_by.display_name if notice.published_by else 'Admin' }}</div>
+  </div>
+  <form method="post" action="{{ url_for('notices.withdraw', notice_id=notice.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm {{ 'btn-outline-warning' if notice.status == 'published' else 'btn-success' }}">
+      {{ 'Withdraw Notice' if notice.status == 'published' else 'Re-Publish Notice' }}
+    </button>
+  </form>
+</div>
+
+{% set snap = notice.snapshot %}
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Notice Intelligence Summary</span></div>
+      <div class="tx-card-body">
+        <dl class="row small mb-0">
+          <dt class="col-5 text-muted">Road Name</dt><dd class="col-7 fw-bold">{{ notice.road.name }}</dd>
+          <dt class="col-5 text-muted">Location</dt><dd class="col-7">{{ notice.road.location }}</dd>
+          <dt class="col-5 text-muted">Recording Date/Time</dt><dd class="col-7">{{ snap.get('recording_label', '-') }}</dd>
+          <dt class="col-5 text-muted">Priority</dt><dd class="col-7"><span class="badge badge-priority-{{ notice.priority }} text-uppercase">{{ notice.priority }}</span></dd>
+          <dt class="col-5 text-muted">Density Classification</dt><dd class="col-7"><span class="badge badge-density-{{ notice.density_level }}">{{ notice.density_level }}</span></dd>
+          <dt class="col-5 text-muted">Total Vehicles</dt><dd class="col-7 fw-bold">{{ snap.get('total', 0) }}</dd>
+          <dt class="col-5 text-muted">Distribution</dt>
+          <dd class="col-7">
+            Cars: {{ snap.get('counts', {}).get('car', 0) }} |
+            Motorcycles: {{ snap.get('counts', {}).get('motorcycle', 0) }} |
+            Buses: {{ snap.get('counts', {}).get('bus', 0) }} |
+            Trucks: {{ snap.get('counts', {}).get('truck', 0) }}
+          </dd>
+          <dt class="col-5 text-muted">Admin Remarks</dt><dd class="col-7">{{ notice.remarks or '-' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span>Police Acknowledgement Log ({{ acks|length }})</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Officer</th><th>Station</th><th>Remarks</th><th>Acknowledged At</th></tr></thead>
+          <tbody>
+            {% for a in acks %}
+            <tr>
+              <td class="fw-bold">{{ a.user.display_name }}</td>
+              <td>{{ a.user.station or '-' }}</td>
+              <td>{{ a.remarks or '-' }}</td>
+              <td class="small">{{ a.acknowledged_at|dt }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3 small">Awaiting police acknowledgement.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Live Traffic Alert — {{ alert.alert_code }}{% endblock %}
+{% block head %}
+{% if alert.has_gps %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+{% endif %}
+{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('police.dashboard') }}">Police Intelligence Center</a></li>
+<li class="breadcrumb-item active">{{ alert.alert_code }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">
+      <span class="badge badge-priority-{{ alert.priority }} text-uppercase me-2">{{ alert.priority }}</span>
+      {{ alert.alert_code }} — {{ alert.road_name }}
+    </h4>
+    <div class="text-muted small">
+      Location: <strong>{{ alert.road_location }}</strong> • Camera: <strong>{{ alert.camera_code_snapshot or (alert.camera.camera_code if alert.camera else 'UPLOAD') }}</strong> •
+      Triggered: <strong>{{ alert.created_at|dt('%d %b %Y %H:%M:%S') }}</strong>
+    </div>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <span class="badge fs-6 badge-alert-{{ alert.status }} text-uppercase">{{ alert.status }}</span>
+    <a href="{{ url_for('police.dashboard') }}" class="btn btn-sm btn-outline-secondary">Back to Dashboard</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Alert Intelligence & GPS Location -->
+  <div class="col-lg-6">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header"><span><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>Traffic Alert Details</span></div>
+      <div class="tx-card-body">
+        <dl class="row small mb-0">
+          <dt class="col-5 text-muted">Alert Code</dt><dd class="col-7 fw-bold">{{ alert.alert_code }}</dd>
+          <dt class="col-5 text-muted">Affected Road</dt><dd class="col-7 fw-semibold">{{ alert.road_name }}</dd>
+          <dt class="col-5 text-muted">Road / Camera Location</dt><dd class="col-7">{{ alert.road_location }}</dd>
+          <dt class="col-5 text-muted">Camera ID</dt><dd class="col-7">{{ alert.camera_code_snapshot or (alert.camera.camera_code if alert.camera else 'Uploaded Video') }}</dd>
+          <dt class="col-5 text-muted">Alert Timestamp</dt><dd class="col-7">{{ alert.created_at|dt('%d %b %Y %H:%M:%S') }}</dd>
+          <dt class="col-5 text-muted">Density Estimate</dt>
+          <dd class="col-7">
+            <span class="badge badge-density-{{ alert.density_level }}">{{ alert.density_level }}</span>
+            <span class="ms-1 text-muted">({{ alert.flow_per_minute }} veh/min)</span>
+          </dd>
+          <dt class="col-5 text-muted">Total Unique Vehicles</dt><dd class="col-7 fs-5 fw-bold text-primary">{{ alert.total_vehicles }}</dd>
+          <dt class="col-5 text-muted">Category Breakdown</dt>
+          <dd class="col-7">
+            Cars: <strong>{{ alert.car_count }}</strong> |
+            Motorcycles: <strong>{{ alert.motorcycle_count }}</strong> |
+            Buses: <strong>{{ alert.bus_count }}</strong> |
+            Trucks: <strong>{{ alert.truck_count }}</strong>
+          </dd>
+          <dt class="col-5 text-muted">GPS Coordinates</dt>
+          <dd class="col-7">
+            {% if alert.has_gps %}
+              <div class="fw-semibold">{{ alert.gps_display }}</div>
+              <a href="{{ alert.google_maps_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-0 mt-1">
+                <i class="bi bi-geo-alt-fill me-1"></i>Open Location in Google Maps
+              </a>
+            {% else %}
+              <span class="text-muted fst-italic">Location Not Available</span>
+            {% endif %}
+          </dd>
+        </dl>
+        <div class="small text-muted mt-3 pt-2 border-top">
+          Traffic density is an estimate derived from detected unique vehicle crossings and configured road thresholds.
+        </div>
+      </div>
+    </div>
+
+    {% if alert.has_gps %}
+    <div class="tx-card mb-3">
+      <div class="tx-card-header"><span><i class="bi bi-map text-primary me-2"></i>Camera GPS Location Map</span></div>
+      <div class="tx-card-body p-2">
+        <div id="alertMiniMap" style="height: 240px; border-radius: 0.4rem;"></div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Officer Status Update & Acknowledgement -->
+    <div class="tx-card">
+      <div class="tx-card-header">
+        <span><i class="bi bi-check2-square text-success me-2"></i>Officer Response &amp; Status Update</span>
+        <span class="badge badge-alert-{{ alert.status }} text-uppercase">{{ alert.status }}</span>
+      </div>
+      <div class="tx-card-body">
+        <form method="post" action="{{ url_for('police.update_alert_status', alert_id=alert.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Update Alert Status</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="acknowledged" {% if alert.status == 'acknowledged' %}selected{% endif %}>Acknowledged</option>
+              <option value="monitoring" {% if alert.status == 'monitoring' %}selected{% endif %}>Monitoring</option>
+              <option value="resolved" {% if alert.status == 'resolved' %}selected{% endif %}>Resolved</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Officer Field Remarks</label>
+            <textarea name="remarks" rows="2" class="form-control form-control-sm" placeholder="Enter patrol dispatch or congestion status update...">{{ alert.notes or '' }}</textarea>
+          </div>
+          <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check2-circle me-1"></i>Save Alert Status</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Annotated Video Evidence & Acknowledgement History -->
+  <div class="col-lg-6">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header">
+        <span><i class="bi bi-camera-reels text-primary me-2"></i>Authorized Annotated Video Evidence</span>
+        {% if alert.has_evidence %}
+        <a href="{{ url_for('police.alert_evidence', alert_id=alert.id, download=1) }}" class="btn btn-sm btn-outline-primary py-0">
+          <i class="bi bi-download me-1"></i>Download Evidence
+        </a>
+        {% endif %}
+      </div>
+      <div class="tx-card-body">
+        {% if alert.has_evidence %}
+          <div class="tx-video-stage" style="min-height: 280px;">
+            <video controls playsinline src="{{ url_for('police.alert_evidence', alert_id=alert.id) }}"></video>
+          </div>
+        {% else %}
+          <div class="tx-empty py-4 small">
+            No annotated video recording is currently attached to this alert. When an active camera recording finishes for this session, evidence attaches automatically.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-clock-history text-primary me-2"></i>Acknowledgement &amp; Status History</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Officer</th><th>Status</th><th>Remarks</th><th>Timestamp</th></tr></thead>
+          <tbody>
+            {% for h in history %}
+            <tr>
+              <td class="fw-semibold">{{ h.user.display_name if h.user else '-' }}</td>
+              <td><span class="badge badge-alert-{{ h.status }} text-uppercase">{{ h.status }}</span></td>
+              <td class="small">{{ h.remarks or '-' }}</td>
+              <td class="small">{{ h.created_at|dt('%d %b %Y %H:%M:%S') }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3 small">No status updates recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if alert.has_gps %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function() {
+  const lat = {{ alert.latitude }};
+  const lon = {{ alert.longitude }};
+  const m = L.map("alertMiniMap").setView([lat, lon], 15);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(m);
+  L.circleMarker([lat, lon], { radius: 11, fillColor: "#dc2626", color: "#0b1736", weight: 2, fillOpacity: 0.9 })
+    .addTo(m)
+    .bindPopup("<strong>{{ alert.road_name }}</strong><br>{{ alert.road_location }}<br>{{ alert.gps_display }}")
+    .openPopup();
+})();
+</script>
+{% endif %}
+{% endblock %}

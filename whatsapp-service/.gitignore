@@ -1,0 +1,8 @@
+# WhatsApp Web LocalAuth session & cache (NEVER commit)
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Dependencies & environment secrets
+node_modules/
+.env
+*.log

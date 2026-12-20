@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Police Account Management{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Police Account Management</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Police Account Management</h4>
+    <div class="text-muted small">Create and manage authorized Police Monitoring Portal accounts</div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-person-plus me-2 text-primary"></i>Create Police Account</span></div>
+      <div class="tx-card-body">
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Username *</label>
+            <input type="text" name="username" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Officer Full Name</label>
+            <input type="text" name="full_name" class="form-control form-control-sm" placeholder="e.g., Insp. R. Sharma">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Official Email *</label>
+            <input type="email" name="email" class="form-control form-control-sm" required>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Badge Number</label>
+              <input type="text" name="badge_number" class="form-control form-control-sm" placeholder="TP-402">
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Phone</label>
+              <input type="text" name="phone" class="form-control form-control-sm">
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Police Station / Traffic Unit</label>
+            <input type="text" name="station" class="form-control form-control-sm" placeholder="Central Traffic Control">
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Initial Password (min 6 chars) *</label>
+            <input type="password" name="password" class="form-control form-control-sm" required minlength="6">
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-shield-plus me-1"></i>Create Police User</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="tx-card">
+      <div class="tx-card-header"><span>Registered Police Officers ({{ users|length }})</span></div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead><tr><th>Username</th><th>Full Name</th><th>Station / Badge</th><th>Status</th><th>Last Login</th><th class="text-end">Manage</th></tr></thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td class="fw-bold">{{ u.username }}</td>
+              <td>{{ u.full_name or '-' }}<div class="small text-muted">{{ u.email }}</div></td>
+              <td class="small">{{ u.station or '-' }}<div class="text-muted">Badge: {{ u.badge_number or '-' }}</div></td>
+              <td><span class="badge {{ 'bg-success' if u.is_active else 'bg-secondary' }}">{{ 'Active' if u.is_active else 'Inactive' }}</span></td>
+              <td class="small">{{ u.last_login_at|dt }}</td>
+              <td class="text-end">
+                <form method="post" action="{{ url_for('admin.toggle_police_user', user_id=u.id) }}" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sm btn-outline-warning py-0">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
+                </form>
+                <form method="post" action="{{ url_for('admin.reset_police_password', user_id=u.id) }}" class="d-inline ms-1">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="password" name="new_password" placeholder="New password" class="form-control form-control-sm d-inline-block" style="width:120px;" required minlength="6">
+                  <button type="submit" class="btn btn-sm btn-outline-primary py-0">Reset</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6"><div class="tx-empty">No police accounts created yet.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

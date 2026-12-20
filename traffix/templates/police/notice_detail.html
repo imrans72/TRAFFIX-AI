@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ notice.notice_code }} — Police Intelligence{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('police.dashboard') }}">Police Intelligence Center</a></li>
+<li class="breadcrumb-item active">{{ notice.notice_code }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">{{ notice.notice_code }} — {{ notice.title }}</h4>
+    <div class="text-muted small">Road: <strong>{{ notice.road.name }}</strong> ({{ notice.road.location }}) • Published {{ notice.published_at|dt }}</div>
+  </div>
+  <span class="badge fs-6 badge-priority-{{ notice.priority }} text-uppercase">{{ notice.priority }} Priority</span>
+</div>
+
+{% set snap = notice.snapshot %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header"><span>Verified Traffic Intelligence Details</span></div>
+      <div class="tx-card-body">
+        <dl class="row small mb-0">
+          <dt class="col-5 text-muted">Notice ID</dt><dd class="col-7 fw-bold">{{ notice.notice_code }}</dd>
+          <dt class="col-5 text-muted">Road Name &amp; Location</dt><dd class="col-7">{{ notice.road.name }} — {{ notice.road.location }}</dd>
+          <dt class="col-5 text-muted">Recording Date/Time</dt><dd class="col-7">{{ snap.get('recording_label', '-') }}</dd>
+          <dt class="col-5 text-muted">Density Classification</dt><dd class="col-7"><span class="badge badge-density-{{ notice.density_level }}">{{ notice.density_level }}</span> ({{ snap.get('flow_per_minute', 0) }} veh/min)</dd>
+          <dt class="col-5 text-muted">Total Unique Vehicles</dt><dd class="col-7 fw-bold fs-6">{{ snap.get('total', 0) }}</dd>
+          <dt class="col-5 text-muted">Category Breakdown</dt>
+          <dd class="col-7">
+            Cars: <strong>{{ snap.get('counts', {}).get('car', 0) }}</strong> ({{ snap.get('percentages', {}).get('car', 0) }}%)<br>
+            Motorcycles: <strong>{{ snap.get('counts', {}).get('motorcycle', 0) }}</strong> ({{ snap.get('percentages', {}).get('motorcycle', 0) }}%)<br>
+            Buses: <strong>{{ snap.get('counts', {}).get('bus', 0) }}</strong> ({{ snap.get('percentages', {}).get('bus', 0) }}%)<br>
+            Trucks: <strong>{{ snap.get('counts', {}).get('truck', 0) }}</strong> ({{ snap.get('percentages', {}).get('truck', 0) }}%)
+          </dd>
+          <dt class="col-5 text-muted">Administrator Remarks</dt><dd class="col-7">{{ notice.remarks or 'None' }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="tx-card">
+      <div class="tx-card-header">
+        <span><i class="bi bi-check2-square me-2 text-success"></i>Officer Acknowledgement</span>
+        {% if my_ack %}<span class="badge bg-success">Acknowledged</span>{% else %}<span class="badge bg-warning text-dark">Action Required</span>{% endif %}
+      </div>
+      <div class="tx-card-body">
+        <form method="post" action="{{ url_for('police.acknowledge', notice_id=notice.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Officer Remarks / Field Observation Notes</label>
+            <textarea name="remarks" rows="2" class="form-control form-control-sm" placeholder="Enter field unit response or acknowledgement note...">{{ my_ack.remarks if my_ack else '' }}</textarea>
+          </div>
+          <button type="submit" class="btn btn-sm btn-success">
+            <i class="bi bi-check2-circle me-1"></i>{{ 'Update Acknowledgement' if my_ack else 'Acknowledge Traffic Notice' }}
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authorized Processed-Video Evidence -->
+  <div class="col-lg-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <span><i class="bi bi-camera-reels me-2 text-primary"></i>Authorized Processed-Video Evidence</span>
+        {% if notice.include_evidence and notice.session and notice.session.processed_video %}
+        <a href="{{ url_for('police.evidence_video', notice_id=notice.id, download=1) }}" class="btn btn-sm btn-outline-primary py-0">
+          <i class="bi bi-download me-1"></i>Download Evidence
+        </a>
+        {% endif %}
+      </div>
+      <div class="tx-card-body">
+        {% if notice.include_evidence and notice.session and notice.session.processed_video %}
+          <div class="tx-video-stage" style="min-height: 300px;">
+            <video controls playsinline src="{{ url_for('police.evidence_video', notice_id=notice.id) }}"></video>
+          </div>
+        {% else %}
+          <div class="tx-empty">Video evidence was not attached to this notice by the administrator.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

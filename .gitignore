@@ -1,0 +1,63 @@
+# Secrets & local environment
+.env
+instance/*.secret
+instance/secret_key
+instance/traffix.db*
+instance/mplcache/
+instance/ultralytics/
+
+# Python / pytest
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+
+# Runtime storage artifacts
+storage/uploads/*
+storage/processed/*
+storage/frames/*
+storage/reports/*
+storage/exports/*
+storage/camera_recordings/*
+
+# WhatsApp Node.js service sessions, secrets & dependencies
+whatsapp-service/node_modules/
+whatsapp-service/.wwebjs_auth/
+whatsapp-service/.wwebjs_cache/
+whatsapp-service/.env
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+**/secret_key
+**/*.secret
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Database and private instance data
+instance/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.bak
+
+# Generated traffic data
+storage/
+
+# WhatsApp authentication and dependencies
+node_modules/
+.wwebjs_auth/
+.wwebjs_cache/
+
+# IDE and system
+.vscode/
+.DS_Store
+Thumbs.db

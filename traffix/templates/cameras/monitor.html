@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}Live Monitor — {{ cam.camera_code }}{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('cameras.index') }}">Live Camera Monitoring</a></li>
+<li class="breadcrumb-item active">{{ cam.camera_code }} — {{ cam.name }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0"><span class="badge bg-dark me-2">{{ cam.camera_code }}</span>{{ cam.name }}</h4>
+    <div class="text-muted small">
+      Road: <strong>{{ cam.road.name }}</strong> • Location: <strong>{{ cam.location_name }}</strong> •
+      GPS:
+      {% if cam.has_gps %}
+        <a href="{{ cam.google_maps_url }}" target="_blank" rel="noopener">{{ cam.gps_display }} <i class="bi bi-box-arrow-up-right"></i></a>
+      {% else %}
+        <span class="fst-italic">Location Not Available</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <span class="badge fs-6 badge-cam-{{ cam.connection_status }} text-uppercase" id="connBadge">{{ cam.connection_status }}</span>
+    {% if is_running %}
+      {% if tel and tel.is_recording %}
+      <form method="post" action="{{ url_for('cameras.record_stop', camera_id=cam.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-warning"><i class="bi bi-stop-fill me-1"></i>Stop Recording</button>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('cameras.record_start', camera_id=cam.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-record-circle me-1"></i>Start Recording</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('cameras.stop', camera_id=cam.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-stop-circle me-1"></i>Stop Live Monitoring</button>
+      </form>
+    {% else %}
+      <form method="post" action="{{ url_for('cameras.start', camera_id=cam.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-success" {% if not cam.is_active %}disabled{% endif %}><i class="bi bi-play-fill me-1"></i>Start Live Monitoring</button>
+      </form>
+      <a href="{{ url_for('cameras.edit', camera_id=cam.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Edit Config</a>
+    {% endif %}
+  </div>
+</div>
+
+<div id="camErrBox" class="alert alert-danger {% if not cam.last_error %}d-none{% endif %}">
+  <i class="bi bi-exclamation-octagon-fill me-2"></i><span id="camErrText">{{ cam.last_error }}</span>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="tx-card overflow-hidden">
+      <div class="tx-live-banner">
+        <div>
+          <span class="tx-pulse-dot"></span>
+          <span>LIVE CAMERA STREAM — YOLOv8 + BYTETRACK ({{ cam.camera_code }})</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-danger {% if not (tel and tel.is_recording) %}d-none{% endif %}" id="recBadge"><span class="tx-rec-dot me-1"></span>RECORDING</span>
+          <span class="badge bg-info text-dark" id="fpsBadge">{{ tel.processing_fps if tel else 0 }} FPS</span>
+        </div>
+      </div>
+
+      <div class="tx-video-stage">
+        {% if is_running %}
+          <img id="liveCamImg" src="{{ url_for('cameras.stream', camera_id=cam.id) }}" alt="Live annotated camera stream">
+        {% else %}
+          <div class="text-center text-light py-5">
+            <i class="bi bi-camera-video-off fs-1 d-block mb-2 text-secondary"></i>
+            <div class="fw-semibold">Camera monitoring is currently stopped</div>
+            <div class="small text-secondary mt-1">Source: {{ cam.masked_source }}</div>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="p-3 bg-light border-top small text-muted d-flex flex-wrap justify-content-between gap-2">
+        <span>Real-time green bounding boxes, labels, confidence %, ByteTrack IDs, virtual counting line &amp; density HUD rendered via OpenCV</span>
+        <span>Thresholds: Low &lt; {{ cam.road.low_threshold }} | High &ge; {{ cam.road.high_threshold }} | Critical &ge; {{ cam.road.effective_critical_threshold }} veh/min</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-activity text-primary me-2"></i>Live Telemetry &amp; Density</span></div>
+      <div class="tx-card-body">
+        <div class="p-3 rounded-3 mb-3 text-white text-center" style="background: linear-gradient(135deg, #0b1736, #1d4ed8);">
+          <div class="small text-uppercase opacity-75 fw-semibold">Unique Vehicles Crossed Line</div>
+          <div class="display-5 fw-bold" id="mTotal">{{ tel.total if tel else 0 }}</div>
+          <div class="mt-1">
+            <span class="badge fs-6 badge-density-{{ tel.density_level if tel else 'Low' }}" id="mDensity">
+              {{ (tel.density_level if tel else 'Low')|upper }} DENSITY
+            </span>
+            <span class="small ms-1 text-info" id="mFlow">({{ tel.flow_per_minute if tel else 0 }} veh/min)</span>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6"><div class="p-2 border rounded bg-light"><div class="small text-muted">Cars</div><div class="fs-4 fw-bold text-primary" id="mCar">{{ tel.counts.car if tel else 0 }}</div></div></div>
+          <div class="col-6"><div class="p-2 border rounded bg-light"><div class="small text-muted">Motorcycles</div><div class="fs-4 fw-bold text-info" id="mMoto">{{ tel.counts.motorcycle if tel else 0 }}</div></div></div>
+          <div class="col-6"><div class="p-2 border rounded bg-light"><div class="small text-muted">Buses</div><div class="fs-4 fw-bold text-warning" id="mBus">{{ tel.counts.bus if tel else 0 }}</div></div></div>
+          <div class="col-6"><div class="p-2 border rounded bg-light"><div class="small text-muted">Trucks</div><div class="fs-4 fw-bold text-secondary" id="mTruck">{{ tel.counts.truck if tel else 0 }}</div></div></div>
+        </div>
+
+        <dl class="row small mb-0">
+          <dt class="col-6 text-muted">Unique Tracked IDs</dt><dd class="col-6 fw-semibold" id="mTracks">{{ tel.unique_tracks if tel else 0 }}</dd>
+          <dt class="col-6 text-muted">Frame-Level Detections</dt><dd class="col-6 fw-semibold" id="mFrameDet">{{ tel.frame_detections if tel else 0 }}</dd>
+          <dt class="col-6 text-muted">Frames Processed</dt><dd class="col-6 fw-semibold" id="mFrames">{{ tel.frames_processed if tel else 0 }}</dd>
+          <dt class="col-6 text-muted">GPS Location</dt>
+          <dd class="col-6">
+            {% if cam.has_gps %}
+              <a href="{{ cam.google_maps_url }}" target="_blank" rel="noopener">{{ cam.gps_display }}</a>
+            {% else %}
+              <span class="text-muted">Location Not Available</span>
+            {% endif %}
+          </dd>
+        </dl>
+        <div class="small text-muted mt-2 pt-2 border-top">
+          Density is an estimate from unique detected crossings vs configured road thresholds.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recordings & Alerts for This Camera -->
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-film me-2 text-primary"></i>Camera Recordings (Raw &amp; Annotated)</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>ID</th><th>Started</th><th>Duration</th><th>Vehicles</th><th>Density</th><th>Status</th><th class="text-end">Files</th></tr></thead>
+          <tbody>
+            {% for rec in recordings %}
+            <tr>
+              <td class="fw-bold">#{{ rec.id }}</td>
+              <td class="small">{{ rec.started_at|dt('%d %b %H:%M:%S') }}</td>
+              <td class="small">{{ rec.duration_seconds|duration }}</td>
+              <td>{{ rec.total_vehicles }}</td>
+              <td><span class="badge badge-density-{{ rec.density_level }}">{{ rec.density_level or '-' }}</span></td>
+              <td><span class="badge badge-status-{{ rec.status }}">{{ rec.status }}</span></td>
+              <td class="text-end">
+                {% if rec.status == 'completed' and rec.annotated_video_path %}
+                <a href="{{ url_for('cameras.recording_video', rec_id=rec.id) }}" target="_blank" class="btn btn-sm btn-outline-primary py-0">Play</a>
+                <a href="{{ url_for('cameras.recording_video', rec_id=rec.id, download=1) }}" class="btn btn-sm btn-success py-0">Annotated</a>
+                {% endif %}
+                {% if rec.status == 'completed' and rec.raw_video_path %}
+                <a href="{{ url_for('cameras.recording_video', rec_id=rec.id, type='raw', download=1) }}" class="btn btn-sm btn-outline-secondary py-0">Raw</a>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-3 small">No recordings captured for this camera yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-exclamation-triangle-fill me-2 text-danger"></i>Automatic Alerts &amp; Density Episodes</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Alert</th><th>Priority</th><th>Flow</th><th>Status</th><th>Time</th></tr></thead>
+          <tbody>
+            {% for al in alerts %}
+            <tr>
+              <td class="fw-semibold small">{{ al.alert_code }}</td>
+              <td><span class="badge badge-priority-{{ al.priority }} text-uppercase">{{ al.priority }}</span></td>
+              <td class="small">{{ al.flow_per_minute }}/min</td>
+              <td><span class="badge badge-alert-{{ al.status }} text-uppercase">{{ al.status }}</span></td>
+              <td class="small">{{ al.created_at|dt('%d %b %H:%M') }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-3 small">No high-density alerts triggered on this camera yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const statusUrl = "{{ url_for('cameras.status', camera_id=cam.id) }}";
+  const runningInit = {{ 'true' if is_running else 'false' }};
+
+  function applyTelemetry(d) {
+    if (!d) return;
+    document.getElementById("mTotal").textContent = d.total || 0;
+    if (d.counts) {
+      document.getElementById("mCar").textContent = d.counts.car || 0;
+      document.getElementById("mMoto").textContent = d.counts.motorcycle || 0;
+      document.getElementById("mBus").textContent = d.counts.bus || 0;
+      document.getElementById("mTruck").textContent = d.counts.truck || 0;
+    }
+    document.getElementById("mTracks").textContent = d.unique_tracks || 0;
+    document.getElementById("mFrameDet").textContent = d.frame_detections || 0;
+    document.getElementById("mFrames").textContent = d.frames_processed || 0;
+    document.getElementById("fpsBadge").textContent = (d.processing_fps || 0) + " FPS";
+    const dens = d.density_level || "Low";
+    const dEl = document.getElementById("mDensity");
+    dEl.textContent = dens.toUpperCase() + " DENSITY";
+    dEl.className = "badge fs-6 badge-density-" + dens;
+    document.getElementById("mFlow").textContent = "(" + (d.flow_per_minute || 0) + " veh/min)";
+    if (d.connection_status) {
+      const cb = document.getElementById("connBadge");
+      cb.textContent = d.connection_status.toUpperCase();
+      cb.className = "badge fs-6 badge-cam-" + d.connection_status + " text-uppercase";
+    }
+    const rb = document.getElementById("recBadge");
+    if (rb) rb.classList.toggle("d-none", !d.is_recording);
+    if (d.error) {
+      document.getElementById("camErrBox").classList.remove("d-none");
+      document.getElementById("camErrText").textContent = d.error;
+    }
+  }
+
+  window.addEventListener("traffix:camera_telemetry", function(e) {
+    if (e.detail && e.detail.camera_id === {{ cam.id }}) {
+      applyTelemetry(e.detail);
+    }
+  });
+
+  if (runningInit) {
+    setInterval(function() {
+      fetch(statusUrl).then(r => r.json()).then(applyTelemetry).catch(() => {});
+    }, 1500);
+  }
+})();
+</script>
+{% endblock %}

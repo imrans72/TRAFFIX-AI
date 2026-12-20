@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Compare Roads{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('roads.index') }}">Road Intelligence</a></li>
+<li class="breadcrumb-item active">Compare Roads</li>
+{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Multi-Road Traffic Comparison</h4>
+<form method="get" class="tx-card p-3 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-6">
+      <label class="form-label small fw-semibold">Select Roads to Compare (up to 6)</label>
+      <div class="d-flex flex-wrap gap-3">
+        {% for r in roads %}
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="road" value="{{ r.id }}" id="r{{ r.id }}" {% if r.id in selected %}checked{% endif %}>
+          <label class="form-check-label small" for="r{{ r.id }}">{{ r.name }}</label>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Start Date</label>
+      <input type="date" name="start" value="{{ request.args.get('start','') }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">End Date</label>
+      <input type="date" name="end" value="{{ request.args.get('end','') }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-primary btn-sm w-100">Compare</button>
+    </div>
+  </div>
+</form>
+
+{% if rows %}
+<div class="tx-card">
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead>
+        <tr><th>Road</th><th>Analyses</th><th>Total</th><th>Cars</th><th>Motorcycles</th><th>Buses</th><th>Trucks</th><th>Low / Med / High</th></tr>
+      </thead>
+      <tbody>
+        {% for item in rows %}
+        <tr>
+          <td class="fw-bold">{{ item.road.name }}</td>
+          <td>{{ item.summary.sessions }}</td>
+          <td class="fw-bold text-primary">{{ item.summary.total }}</td>
+          <td>{{ item.summary.classes.car }}</td>
+          <td>{{ item.summary.classes.motorcycle }}</td>
+          <td>{{ item.summary.classes.bus }}</td>
+          <td>{{ item.summary.classes.truck }}</td>
+          <td>{{ item.density.Low }} / {{ item.density.Medium }} / {{ item.density.High }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="tx-card"><div class="tx-empty">Select two or more roads above and click Compare.</div></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Command Center{% endblock %} — {{ APP_NAME }}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/traffix.css') }}" rel="stylesheet">
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% if current_user.is_authenticated %}
+<div class="tx-shell">
+  <!-- Collapsible Sidebar -->
+  <aside class="tx-sidebar">
+    <a class="tx-brand" href="{{ url_for('dashboard.root') }}">
+      <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="TRAFFIX AI logo">
+        <rect width="48" height="48" rx="11" fill="url(#txGrad)"/>
+        <path d="M10 33L20 14H28L38 33" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <line x1="24" y1="16" x2="24" y2="33" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="3 3"/>
+        <rect x="16" y="23" width="16" height="7" rx="2" fill="#22C55E"/>
+        <circle cx="20" cy="31" r="2" fill="#FFFFFF"/>
+        <circle cx="28" cy="31" r="2" fill="#FFFFFF"/>
+        <defs>
+          <linearGradient id="txGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#2563EB"/>
+            <stop offset="1" stop-color="#06B6D4"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <div class="tx-brand-text">
+        <div class="tx-brand-title">TRAFFIX <span style="color:#38bdf8;">AI</span></div>
+        <div class="tx-brand-sub">Traffic Intelligence</div>
+      </div>
+    </a>
+
+    <nav class="tx-nav-scroll">
+      {% set ep = request.endpoint or '' %}
+      {% if current_user.is_admin %}
+      <div class="tx-nav-section">Command Center</div>
+      <a class="tx-nav-link {% if ep.startswith('dashboard.') %}active{% endif %}" href="{{ url_for('dashboard.admin_dashboard') }}">
+        <i class="bi bi-speedometer2"></i><span class="tx-nav-label">Admin Dashboard</span>
+      </a>
+      <a class="tx-nav-link {% if ep.startswith('roads.') %}active{% endif %}" href="{{ url_for('roads.index') }}">
+        <i class="bi bi-signpost-split"></i><span class="tx-nav-label">Road Intelligence</span>
+      </a>
+
+      <div class="tx-nav-section">AI Vision &amp; Processing</div>
+      <a class="tx-nav-link {% if ep.startswith('cameras.') and ep != 'cameras.map_view' %}active{% endif %}" href="{{ url_for('cameras.index') }}">
+        <i class="bi bi-camera-video"></i>
+        <span class="tx-nav-label">Live Camera Monitoring</span>
+        {% if nav_live_cameras %}
+        <span class="badge rounded-pill bg-success ms-auto tx-nav-label">{{ nav_live_cameras }}</span>
+        {% endif %}
+      </a>
+      <a class="tx-nav-link {% if ep == 'cameras.map_view' %}active{% endif %}" href="{{ url_for('cameras.map_view') }}">
+        <i class="bi bi-geo-alt-fill"></i><span class="tx-nav-label">Traffic GPS Map</span>
+      </a>
+      <a class="tx-nav-link {% if ep == 'analysis.upload' or ep == 'analysis.configure' %}active{% endif %}" href="{{ url_for('analysis.upload') }}">
+        <i class="bi bi-cloud-arrow-up"></i><span class="tx-nav-label">Video Upload &amp; Config</span>
+      </a>
+      <a class="tx-nav-link {% if 'monitor' in ep %}active{% endif %}" href="{{ url_for('analysis.monitor_index') }}">
+        <i class="bi bi-broadcast-pin"></i>
+        <span class="tx-nav-label">Live Processing Monitor</span>
+        {% if nav_processing %}
+        <span class="badge rounded-pill bg-info text-dark ms-auto tx-nav-label">{{ nav_processing }}</span>
+        {% endif %}
+      </a>
+      <a class="tx-nav-link {% if ep in ('analysis.index', 'analysis.detail') %}active{% endif %}" href="{{ url_for('analysis.index') }}">
+        <i class="bi bi-camera-reels"></i><span class="tx-nav-label">AI Detection Sessions</span>
+      </a>
+      <a class="tx-nav-link {% if ep.startswith('annotations.') %}active{% endif %}" href="{{ url_for('annotations.index') }}">
+        <i class="bi bi-bounding-box-circles"></i><span class="tx-nav-label">Data Annotation &amp; Review</span>
+      </a>
+
+      <div class="tx-nav-section">Intelligence &amp; Reporting</div>
+      <a class="tx-nav-link {% if ep.startswith('analytics.') %}active{% endif %}" href="{{ url_for('analytics.index') }}">
+        <i class="bi bi-bar-chart-line"></i><span class="tx-nav-label">Traffic Analytics</span>
+      </a>
+      <a class="tx-nav-link {% if ep.startswith('reports.') %}active{% endif %}" href="{{ url_for('reports.index') }}">
+        <i class="bi bi-file-earmark-pdf"></i><span class="tx-nav-label">PDF Reports Center (5)</span>
+      </a>
+      <a class="tx-nav-link {% if ep.startswith('notices.') %}active{% endif %}" href="{{ url_for('notices.index') }}">
+        <i class="bi bi-megaphone"></i><span class="tx-nav-label">Police Traffic Notices</span>
+      </a>
+
+      <div class="tx-nav-section">Administration</div>
+      <a class="tx-nav-link {% if ep == 'admin.police_users' %}active{% endif %}" href="{{ url_for('admin.police_users') }}">
+        <i class="bi bi-shield-lock"></i><span class="tx-nav-label">Police Accounts</span>
+      </a>
+      <a class="tx-nav-link {% if ep == 'admin.settings' %}active{% endif %}" href="{{ url_for('admin.settings') }}">
+        <i class="bi bi-sliders"></i><span class="tx-nav-label">System Settings</span>
+      </a>
+      <a class="tx-nav-link {% if ep == 'admin.audit_logs' %}active{% endif %}" href="{{ url_for('admin.audit_logs') }}">
+        <i class="bi bi-journal-text"></i><span class="tx-nav-label">Security Audit Logs</span>
+      </a>
+      {% else %}
+      <div class="tx-nav-section">Police Monitoring</div>
+      <a class="tx-nav-link {% if ep == 'police.dashboard' or ep == 'police.alert_detail' or ep == 'police.notice_detail' %}active{% endif %}" href="{{ url_for('police.dashboard') }}">
+        <i class="bi bi-shield-check"></i>
+        <span class="tx-nav-label">Police Intelligence Center</span>
+        {% if nav_active_alerts %}
+        <span class="badge rounded-pill bg-danger ms-auto tx-nav-label" id="navPoliceAlertBadge">{{ nav_active_alerts }}</span>
+        {% endif %}
+      </a>
+      <a class="tx-nav-link {% if ep == 'police.map_view' %}active{% endif %}" href="{{ url_for('police.map_view') }}">
+        <i class="bi bi-geo-alt-fill"></i><span class="tx-nav-label">Traffic GPS Map</span>
+      </a>
+      {% endif %}
+    </nav>
+
+    <div class="tx-sidebar-footer">
+      <div class="tx-sidebar-footer-text">
+        <div class="fw-semibold text-white">{{ TAGLINE }}</div>
+        <div class="mt-1">YOLOv8 + ByteTrack • CPU Inference</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="tx-main">
+    <header class="tx-topbar">
+      <div class="d-flex align-items-center gap-3">
+        <button class="btn btn-sm btn-outline-secondary" id="txSidebarToggle" type="button" title="Toggle navigation">
+          <i class="bi bi-list"></i>
+        </button>
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb mb-0 small">
+            <li class="breadcrumb-item"><a href="{{ url_for('dashboard.root') }}" class="text-decoration-none">TRAFFIX AI</a></li>
+            {% block breadcrumbs %}<li class="breadcrumb-item active" aria-current="page">Command Center</li>{% endblock %}
+          </ol>
+        </nav>
+      </div>
+
+      <div class="d-flex align-items-center gap-3">
+        <!-- Global Notifications Dropdown -->
+        <div class="dropdown">
+          <button class="btn btn-sm btn-light position-relative border" data-bs-toggle="dropdown" aria-expanded="false" id="txNotifBtn">
+            <i class="bi bi-bell"></i>
+            <span id="txNotifBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger {% if not nav_notifications %}d-none{% endif %}">
+              {{ nav_notifications|length }}
+            </span>
+          </button>
+          <div class="dropdown-menu dropdown-menu-end shadow-sm p-0" style="width: 320px;">
+            <div class="px-3 py-2 border-bottom fw-semibold small bg-light">System Notifications</div>
+            {% if nav_notifications %}
+              {% for n in nav_notifications %}
+              <a href="{{ n.url }}" class="dropdown-item py-2 border-bottom small text-wrap">
+                <i class="bi bi-{{ n.icon }} me-2 text-primary"></i>{{ n.text }}
+              </a>
+              {% endfor %}
+            {% else %}
+              <div class="p-3 text-center text-muted small">No active alerts or notifications.</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- User Profile Menu -->
+        <div class="dropdown">
+          <button class="btn btn-sm btn-light border d-flex align-items-center gap-2" data-bs-toggle="dropdown">
+            <span class="badge bg-primary rounded-circle p-2">{{ current_user.initials }}</span>
+            <span class="d-none d-md-inline fw-semibold">{{ current_user.display_name }}</span>
+            <span class="badge bg-dark text-uppercase">{{ current_user.role }}</span>
+            <i class="bi bi-chevron-down small"></i>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li class="px-3 py-2 small text-muted border-bottom">
+              Signed in as <strong>{{ current_user.username }}</strong>
+            </li>
+            <li><a class="dropdown-item small" href="{{ url_for('auth.profile') }}"><i class="bi bi-key me-2"></i>Account &amp; Password</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <form method="post" action="{{ url_for('auth.logout') }}" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="dropdown-item small text-danger"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <main class="tx-content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, msg in messages %}
+            <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show shadow-sm" role="alert">
+              {{ msg }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+
+<!-- Toast Notification Container -->
+<div id="txToastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;"></div>
+
+<!-- Confirmation Dialog Modal -->
+<div class="modal fade" id="txConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-dark text-white">
+        <h6 class="modal-title"><i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Confirm Action</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="txConfirmMessage">Are you sure you want to proceed?</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-sm btn-danger" id="txConfirmAccept">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% if current_user.is_authenticated %}
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>window.TX_USER_ROLE = {{ current_user.role|tojson }};</script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/traffix.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

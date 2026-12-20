@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Sign In{% endblock %}
+{% block auth_content %}
+<div class="min-vh-100 d-flex align-items-center justify-content-center p-3"
+     style="background: radial-gradient(circle at 20% 20%, #1a2d6b 0%, #0b1736 55%, #060d21 100%);">
+  <div class="tx-card shadow-lg border-0 overflow-hidden" style="max-width: 920px; width: 100%;">
+    <div class="row g-0">
+      <div class="col-lg-6 p-4 p-lg-5 text-white d-flex flex-column justify-content-between"
+           style="background: linear-gradient(155deg, #0b1736 0%, #111f4d 60%, #0284c7 100%);">
+        <div>
+          <div class="d-flex align-items-center gap-3 mb-4">
+            <svg width="46" height="46" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="48" height="48" rx="11" fill="#2563EB"/>
+              <path d="M10 33L20 14H28L38 33" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="24" y1="16" x2="24" y2="33" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="3 3"/>
+              <rect x="16" y="23" width="16" height="7" rx="2" fill="#22C55E"/>
+            </svg>
+            <div>
+              <h3 class="fw-bold mb-0 tracking-wide">TRAFFIX <span style="color:#38bdf8;">AI</span></h3>
+              <div class="small text-info fw-semibold">AI-Powered Traffic Intelligence &amp; Monitoring</div>
+            </div>
+          </div>
+          <p class="lead fs-6 text-light opacity-90 mb-4">{{ TAGLINE }}</p>
+          <ul class="list-unstyled small space-y-2">
+            <li class="mb-2"><i class="bi bi-check-circle-fill text-info me-2"></i>Real-time YOLOv8 + ByteTrack vehicle detection &amp; tracking</li>
+            <li class="mb-2"><i class="bi bi-check-circle-fill text-info me-2"></i>Live annotated MJPEG processing preview with green bounding boxes</li>
+            <li class="mb-2"><i class="bi bi-check-circle-fill text-info me-2"></i>Human-verified dataset annotation &amp; YOLO/COCO export</li>
+            <li class="mb-2"><i class="bi bi-check-circle-fill text-info me-2"></i>Dedicated Police Intelligence &amp; Traffic Notice acknowledgment portal</li>
+          </ul>
+        </div>
+        <div class="small text-light opacity-75 pt-3 border-top border-secondary">
+          Role-Based Access Control • Administrator &amp; Police Command Portals
+        </div>
+      </div>
+      <div class="col-lg-6 p-4 p-lg-5 bg-white">
+        <h4 class="fw-bold text-dark mb-1">Command Center Sign In</h4>
+        <p class="text-muted small mb-4">Enter your authorized Administrator or Police credentials.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, msg in messages %}
+              <div class="alert alert-{{ 'danger' if category == 'error' else category }} py-2 small">{{ msg }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <form method="post" action="{{ url_for('auth.login') }}" novalidate>
+          {{ form.hidden_tag() }}
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Username</label>
+            <div class="input-group">
+              <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+              {{ form.username(class="form-control", placeholder="Enter username", autofocus=true) }}
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Password</label>
+            <div class="input-group">
+              <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
+              {{ form.password(class="form-control", placeholder="Enter password") }}
+            </div>
+          </div>
+          <div class="form-check mb-4">
+            {{ form.remember(class="form-check-input") }}
+            <label class="form-check-label small text-muted" for="{{ form.remember.id }}">Keep me signed in on this workstation</label>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
+            <i class="bi bi-box-arrow-in-right me-2"></i>Access Command Center
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

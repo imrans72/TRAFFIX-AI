@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Review Frame #{{ frame.frame_number }}{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item"><a href="{{ url_for('annotations.index', session_id=frame.session_id) }}">Data Annotation</a></li>
+<li class="breadcrumb-item active">Session #{{ frame.session_id }} — Frame #{{ frame.frame_number }}</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Frame #{{ frame.frame_number }} ({{ frame.video_timestamp }}s) — {{ frame.session.name }}</h4>
+    <div class="text-muted small">
+      Resolution: {{ frame.width }}x{{ frame.height }} • Status:
+      <span class="badge badge-status-{{ frame.review_status }}" id="frameStatusBadge">{{ frame.review_status }}</span>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    {% if prev_id %}
+    <a href="{{ url_for('annotations.review_frame', frame_id=prev_id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-chevron-left"></i> Prev Frame</a>
+    {% endif %}
+    {% if next_id %}
+    <a href="{{ url_for('annotations.review_frame', frame_id=next_id) }}" class="btn btn-sm btn-outline-secondary">Next Frame <i class="bi bi-chevron-right"></i></a>
+    {% endif %}
+    <a href="{{ url_for('annotations.index', session_id=frame.session_id) }}" class="btn btn-sm btn-outline-primary">Back to Gallery</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- Large Interactive Frame Viewer -->
+  <div class="col-lg-8">
+    <div class="tx-card">
+      <div class="tx-card-header">
+        <span><i class="bi bi-bounding-box me-2 text-primary"></i>Interactive Bounding-Box Workspace (Drag on image to add missing vehicle)</span>
+        <div class="d-flex gap-1">
+          <button type="button" class="btn btn-sm btn-success" onclick="saveAnnotations('confirmed')"><i class="bi bi-check-lg me-1"></i>Confirm Frame &amp; Save</button>
+          <button type="button" class="btn btn-sm btn-warning" onclick="saveAnnotations('needs_correction')">Needs Correction</button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="saveAnnotations('rejected')">Reject Frame</button>
+        </div>
+      </div>
+      <div class="tx-card-body p-2">
+        <div class="tx-annotator-wrap">
+          <canvas id="annCanvas" class="tx-annotator-canvas"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Annotation List & Controls -->
+  <div class="col-lg-4">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header">
+        <span>Bounding Boxes (<span id="boxCount">0</span>)</span>
+        <button type="button" class="btn btn-sm btn-primary py-0" onclick="saveAnnotations()">Save Changes</button>
+      </div>
+      <div class="tx-card-body p-2" style="max-height: 430px; overflow-y: auto;" id="annListContainer"></div>
+    </div>
+
+    <div class="tx-card">
+      <div class="tx-card-header"><span>Correction &amp; Review History</span></div>
+      <div class="tx-card-body p-2 small" style="max-height: 200px; overflow-y: auto;">
+        {% for h in history %}
+        <div class="border-bottom py-1">
+          <strong>{{ h.user.username }}</strong>: <span class="badge bg-light text-dark border">{{ h.action }}</span>
+          <div class="text-muted">{{ h.created_at|dt }}</div>
+        </div>
+        {% else %}
+        <div class="text-muted">No changes recorded for this frame yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const imgUrl = "{{ url_for('annotations.frame_image', frame_id=frame.id) }}";
+const saveUrl = "{{ url_for('annotations.save_frame', frame_id=frame.id) }}";
+const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+let annotations = {{ annotations|tojson }};
+let selectedIdx = annotations.length ? 0 : -1;
+
+const canvas = document.getElementById("annCanvas");
+const ctx = canvas.getContext("2d");
+const img = new Image();
+let isDrawing = false;
+let startX = 0, startY = 0;
+
+img.onload = function() {
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  renderAll();
+};
+img.src = imgUrl;
+
+function canvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: Math.round((e.clientX - rect.left) * scaleX),
+    y: Math.round((e.clientY - rect.top) * scaleY)
+  };
+}
+
+canvas.addEventListener("mousedown", function(e) {
+  const pt = canvasCoords(e);
+  startX = pt.x; startY = pt.y;
+  isDrawing = true;
+});
+
+canvas.addEventListener("mouseup", function(e) {
+  if (!isDrawing) return;
+  isDrawing = false;
+  const pt = canvasCoords(e);
+  const x1 = Math.min(startX, pt.x), y1 = Math.min(startY, pt.y);
+  const x2 = Math.max(startX, pt.x), y2 = Math.max(startY, pt.y);
+  if ((x2 - x1) > 15 && (y2 - y1) > 15) {
+    annotations.push({
+      id: null,
+      vehicle_class: "car",
+      x1: x1, y1: y1, x2: x2, y2: y2,
+      confidence: null,
+      track_id: null,
+      source: "human",
+      status: "confirmed"
+    });
+    selectedIdx = annotations.length - 1;
+    renderAll();
+  }
+});
+
+function renderCanvas() {
+  if (!img.complete) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  annotations.forEach((a, idx) => {
+    const color = a.status === "rejected" ? "#dc2626" : (idx === selectedIdx ? "#00e5ff" : "#22c55e");
+    ctx.strokeStyle = color;
+    ctx.lineWidth = idx === selectedIdx ? 4 : 3;
+    ctx.strokeRect(a.x1, a.y1, a.x2 - a.x1, a.y2 - a.y1);
+    ctx.fillStyle = color;
+    const label = "#" + (idx + 1) + " " + a.vehicle_class.toUpperCase() + (a.confidence ? " " + Math.round(a.confidence * 100) + "%" : " [HUMAN]");
+    ctx.font = "bold 16px sans-serif";
+    const tw = ctx.measureText(label).width;
+    ctx.fillRect(a.x1, Math.max(0, a.y1 - 22), tw + 10, 22);
+    ctx.fillStyle = "#060d21";
+    ctx.fillText(label, a.x1 + 5, Math.max(16, a.y1 - 5));
+  });
+}
+
+function renderList() {
+  document.getElementById("boxCount").textContent = annotations.length;
+  const container = document.getElementById("annListContainer");
+  if (!annotations.length) {
+    container.innerHTML = '<div class="text-muted small p-2">No bounding boxes. Drag on the image to draw a box.</div>';
+    return;
+  }
+  container.innerHTML = annotations.map((a, idx) => `
+    <div class="border rounded p-2 mb-2 ${idx === selectedIdx ? 'border-primary bg-light' : ''}" onclick="selectBox(${idx})">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="fw-bold small">#${idx + 1} ${a.source === 'ai' ? 'AI' : 'Human'} ${a.track_id ? '(Track #' + a.track_id + ')' : ''}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="removeBox(event, ${idx})"><i class="bi bi-x"></i></button>
+      </div>
+      <div class="row g-1 mb-1">
+        <div class="col-6">
+          <select class="form-select form-select-sm" onchange="updateField(${idx}, 'vehicle_class', this.value)">
+            ${['car','motorcycle','bus','truck'].map(c => `<option value="${c}" ${a.vehicle_class===c?'selected':''}>${c.toUpperCase()}</option>`).join('')}
+          </select>
+        </div>
+        <div class="col-6">
+          <select class="form-select form-select-sm" onchange="updateField(${idx}, 'status', this.value)">
+            ${['pending','confirmed','rejected','needs_correction'].map(s => `<option value="${s}" ${a.status===s?'selected':''}>${s}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="row g-1 small">
+        <div class="col-3"><input type="number" class="form-control form-control-sm px-1" value="${Math.round(a.x1)}" onchange="updateCoord(${idx},'x1',this.value)" title="x1"></div>
+        <div class="col-3"><input type="number" class="form-control form-control-sm px-1" value="${Math.round(a.y1)}" onchange="updateCoord(${idx},'y1',this.value)" title="y1"></div>
+        <div class="col-3"><input type="number" class="form-control form-control-sm px-1" value="${Math.round(a.x2)}" onchange="updateCoord(${idx},'x2',this.value)" title="x2"></div>
+        <div class="col-3"><input type="number" class="form-control form-control-sm px-1" value="${Math.round(a.y2)}" onchange="updateCoord(${idx},'y2',this.value)" title="y2"></div>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.selectBox = function(idx) { selectedIdx = idx; renderAll(); };
+window.removeBox = function(ev, idx) { ev.stopPropagation(); annotations.splice(idx, 1); selectedIdx = -1; renderAll(); };
+window.updateField = function(idx, k, v) { annotations[idx][k] = v; renderCanvas(); };
+window.updateCoord = function(idx, k, v) { annotations[idx][k] = parseFloat(v) || 0; renderCanvas(); };
+
+function renderAll() {
+  renderCanvas();
+  renderList();
+}
+
+window.saveAnnotations = function(frameStatus) {
+  fetch(saveUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+    body: JSON.stringify({ annotations: annotations, frame_status: frameStatus || null })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.ok) {
+      annotations = d.annotations;
+      document.getElementById("frameStatusBadge").textContent = d.frame_status;
+      renderAll();
+      window.txToast("Saved annotations (" + d.frame_status + ").", "success");
+    }
+  });
+};
+</script>
+{% endblock %}

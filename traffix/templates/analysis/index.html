@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}AI Detection Sessions{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">AI Detection Sessions</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">AI Vehicle Detection Sessions</h4>
+    <div class="text-muted small">Manage uploaded video analyses, verification status &amp; processed outputs</div>
+  </div>
+  <a href="{{ url_for('analysis.upload') }}" class="btn btn-primary btn-sm"><i class="bi bi-cloud-arrow-up me-1"></i>Upload &amp; Analyze Video</a>
+</div>
+
+<form method="get" class="tx-card p-3 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Search Session</label>
+      <input type="text" name="q" value="{{ request.args.get('q','') }}" class="form-control form-control-sm" placeholder="Session name...">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Road</label>
+      <select name="road_id" class="form-select form-select-sm">
+        <option value="">All Roads</option>
+        {% for r in roads %}
+        <option value="{{ r.id }}" {% if request.args.get('road_id', type=int) == r.id %}selected{% endif %}>{{ r.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        {% for st in ('ready','queued','processing','completed','failed','cancelled') %}
+        <option value="{{ st }}" {% if request.args.get('status') == st %}selected{% endif %}>{{ st }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Source</label>
+      <select name="source" class="form-select form-select-sm">
+        <option value="traffix" {% if request.args.get('source','traffix') == 'traffix' %}selected{% endif %}>TRAFFIX AI Verified</option>
+        <option value="all" {% if request.args.get('source') == 'all' %}selected{% endif %}>All (incl. Legacy)</option>
+        <option value="legacy" {% if request.args.get('source') == 'legacy' %}selected{% endif %}>Legacy Import Only</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('analysis.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="tx-card">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>ID</th><th>Session Name</th><th>Road</th><th>Recording Time</th><th>Status</th>
+          <th>Total</th><th>Cars / Bikes / Buses / Trucks</th><th>Density</th><th>Review</th><th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in page.items %}
+        <tr>
+          <td>#{{ s.id }}</td>
+          <td>
+            <a href="{{ url_for('analysis.detail', session_id=s.id) }}" class="fw-bold text-decoration-none">{{ s.name }}</a>
+            {% if s.source != 'traffix' %}<span class="badge bg-secondary ms-1">Legacy</span>{% endif %}
+          </td>
+          <td>{{ s.road.name }}</td>
+          <td class="small">{{ s.recording_label }}</td>
+          <td><span class="badge badge-status-{{ s.status }}">{{ s.status }}</span></td>
+          <td class="fw-bold">{{ s.total_vehicles }}</td>
+          <td class="small">{{ s.car_count }} / {{ s.motorcycle_count }} / {{ s.bus_count }} / {{ s.truck_count }}</td>
+          <td><span class="badge badge-density-{{ s.density_level }}">{{ s.density_level or '-' }}</span></td>
+          <td><span class="badge badge-status-{{ s.review_status }}">{{ s.review_status }}</span></td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <a href="{{ url_for('analysis.detail', session_id=s.id) }}" class="btn btn-outline-primary"><i class="bi bi-eye"></i></a>
+              <a href="{{ url_for('analysis.monitor', session_id=s.id) }}" class="btn btn-outline-info" title="Live Monitor"><i class="bi bi-broadcast-pin"></i></a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10"><div class="tx-empty">No analysis sessions match the selected filters.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

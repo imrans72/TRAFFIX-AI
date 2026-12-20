@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Road Intelligence{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Road Intelligence</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Intelligent Road Management</h4>
+    <div class="text-muted small">Configure monitored road corridors, lane geometry &amp; density classification thresholds</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('roads.compare') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-distribute-horizontal me-1"></i>Compare Roads</a>
+    <a href="{{ url_for('roads.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Road</a>
+  </div>
+</div>
+
+<form method="get" class="tx-card p-3 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Search Road / Area</label>
+      <input type="text" name="q" value="{{ term }}" class="form-control form-control-sm" placeholder="Road name, area, description...">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">All Categories</option>
+        {% for c in categories %}
+        <option value="{{ c }}" {% if request.args.get('category') == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All</option>
+        <option value="active" {% if request.args.get('status') == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if request.args.get('status') == 'inactive' %}selected{% endif %}>Inactive</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-search me-1"></i>Filter</button>
+      <a href="{{ url_for('roads.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="tx-card">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Road Name</th>
+          <th>Location / Area</th>
+          <th>Category</th>
+          <th>Direction &amp; Lanes</th>
+          <th>Thresholds (veh/min)</th>
+          <th>Analyses</th>
+          <th>Counted Vehicles</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in roads %}
+        {% set st = stats.get(r.id, {}) %}
+        <tr>
+          <td>
+            <a href="{{ url_for('roads.detail', road_id=r.id) }}" class="fw-bold text-decoration-none">{{ r.name }}</a>
+            <div class="small text-muted">Created {{ r.created_at|dt('%d %b %Y') }}</div>
+          </td>
+          <td>{{ r.location }}</td>
+          <td><span class="badge bg-light text-dark border">{{ r.category }}</span></td>
+          <td class="small">{{ r.direction or 'Unspecified' }} • {{ r.lanes or '?' }} lane(s)</td>
+          <td class="small">Low &lt; {{ r.low_threshold }} | High &ge; {{ r.high_threshold }}</td>
+          <td>{{ session_counts.get(r.id, 0) }}</td>
+          <td class="fw-bold">{{ st.get('total', 0) }}</td>
+          <td>
+            <span class="badge {{ 'bg-success' if r.status == 'active' else 'bg-secondary' }}">{{ r.status }}</span>
+          </td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <a href="{{ url_for('roads.detail', road_id=r.id) }}" class="btn btn-outline-primary" title="Details"><i class="bi bi-eye"></i></a>
+              <a href="{{ url_for('roads.edit', road_id=r.id) }}" class="btn btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+              <a href="{{ url_for('analysis.upload', road_id=r.id) }}" class="btn btn-outline-info" title="Upload Video"><i class="bi bi-cloud-upload"></i></a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9"><div class="tx-empty"><i class="bi bi-signpost-2"></i>No roads found. Add a road to start monitoring.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}PDF Reports Center{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">PDF Reports Center</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Executive PDF Reports Center</h4>
+    <div class="text-muted small">Generate branded ReportLab + Matplotlib + Pandas PDF intelligence reports from stored database records</div>
+  </div>
+</div>
+
+<!-- 5 Report Cards -->
+<div class="row g-3 mb-4">
+  {% set descriptions = {
+    1: "Road details, total unique vehicles, category counts, road comparison chart, density classification & highest-volume road.",
+    2: "Hourly traffic volume, Morning/Afternoon/Evening/Night comparison, peak & low-volume hours, and time trends.",
+    3: "Cars, motorcycles, buses, trucks, category percentages, comparison charts & most frequently counted category.",
+    4: "Daily summaries, weekly comparison, monthly comparison, historical traffic trends & period-over-period % change.",
+    5: "Road density, Low/Medium/High classification, configured thresholds, potential congestion periods & analysis limitations."
+  } %}
+  {% for rtype, rtitle in report_types.items() %}
+  <div class="col-md-6 col-xl-4">
+    <div class="tx-card h-100 d-flex flex-column justify-content-between">
+      <div class="tx-card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="badge bg-primary">REPORT {{ rtype }}</span>
+          <i class="bi bi-file-earmark-bar-graph fs-4 text-primary"></i>
+        </div>
+        <h6 class="fw-bold">{{ rtitle }}</h6>
+        <p class="small text-muted mb-3">{{ descriptions[rtype] }}</p>
+
+        <form method="post" action="{{ url_for('reports.generate') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="report_type" value="{{ rtype }}">
+          <div class="row g-2 mb-2">
+            <div class="col-12">
+              <select name="road_id" class="form-select form-select-sm">
+                <option value="">All Monitored Roads</option>
+                {% for r in roads %}
+                <option value="{{ r.id }}">{{ r.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <input type="date" name="start" class="form-control form-control-sm" title="Start date">
+            </div>
+            <div class="col-6">
+              <input type="date" name="end" class="form-control form-control-sm" title="End date">
+            </div>
+          </div>
+          <div class="d-flex justify-content-between small mb-3">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="approved_only" value="1" id="ap{{ rtype }}">
+              <label class="form-check-label" for="ap{{ rtype }}">Approved only</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="share_with_police" value="1" id="sp{{ rtype }}" checked>
+              <label class="form-check-label" for="sp{{ rtype }}">Share with Police</label>
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" name="download_now" value="1" class="btn btn-sm btn-primary flex-grow-1">
+              <i class="bi bi-file-earmark-pdf me-1"></i>Generate &amp; Download PDF
+            </button>
+            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Save to archive">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Generated Reports Archive -->
+<div class="tx-card">
+  <div class="tx-card-header"><span>Generated PDF Reports Archive ({{ history|length }})</span></div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr><th>ID</th><th>Report Type</th><th>Applied Filters</th><th>Generated</th><th>Size</th><th>Police Access</th><th class="text-end">Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for rep in history %}
+        <tr>
+          <td>#{{ rep.id }}</td>
+          <td class="fw-bold">Report {{ rep.report_type }}: {{ rep.title }}</td>
+          <td class="small text-muted">
+            Road: {{ rep.filters.get('road_id') or 'All' }} |
+            Dates: {{ rep.filters.get('start') or 'Any' }} &rarr; {{ rep.filters.get('end') or 'Any' }}
+          </td>
+          <td class="small">{{ rep.created_at|dt }}</td>
+          <td class="small">{{ rep.file_size|filesize }}</td>
+          <td>
+            <form method="post" action="{{ url_for('reports.toggle_share', report_id=rep.id) }}" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm py-0 {{ 'btn-success' if rep.shared_with_police else 'btn-outline-secondary' }}">
+                {{ 'Shared with Police' if rep.shared_with_police else 'Private' }}
+              </button>
+            </form>
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('reports.download', report_id=rep.id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download me-1"></i>PDF</a>
+            <form method="post" action="{{ url_for('reports.delete', report_id=rep.id) }}" class="d-inline" data-confirm="Delete this generated PDF report?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7"><div class="tx-empty">No PDF reports generated yet. Select one of the five report types above.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

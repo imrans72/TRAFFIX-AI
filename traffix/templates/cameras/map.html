@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Traffic Monitoring GPS Map{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Traffic Monitoring GPS Map</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill text-danger me-2"></i>Traffic Monitoring &amp; Alert GPS Map</h4>
+    <div class="text-muted small">Real-time geographical visualization of registered camera coordinates, current road density &amp; active police alerts</div>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-sm btn-outline-primary" id="btnRefreshMap"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+    {% if not is_police %}
+    <a href="{{ url_for('cameras.create') }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Add Camera</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="tx-card">
+      <div class="tx-card-header">
+        <span><i class="bi bi-map me-2 text-primary"></i>Registered Camera &amp; Alert Locations</span>
+        <div class="d-flex gap-2 small">
+          <span><span class="badge badge-density-Low">Low</span></span>
+          <span><span class="badge badge-density-Medium">Medium</span></span>
+          <span><span class="badge badge-density-High">High / Alert</span></span>
+        </div>
+      </div>
+      <div class="tx-card-body p-2">
+        <div id="traffixMap" class="tx-map-container"></div>
+        <div id="mapNoGpsNotice" class="alert alert-info small m-2 d-none">
+          <i class="bi bi-info-circle me-1"></i>No cameras currently have saved GPS coordinates. Register or edit a camera with actual latitude and longitude to display markers on the map.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="tx-card mb-3">
+      <div class="tx-card-header"><span>Registered Cameras ({{ map_data.cameras|length }})</span></div>
+      <div class="list-group list-group-flush" style="max-height: 300px; overflow-y: auto;" id="mapCamList">
+        {% for c in map_data.cameras %}
+        <div class="list-group-item small">
+          <div class="d-flex justify-content-between align-items-center">
+            <strong>{{ c.camera_code }} — {{ c.name }}</strong>
+            <span class="badge badge-density-{{ c.density_level }}">{{ c.density_level }}</span>
+          </div>
+          <div class="text-muted">{{ c.road_name }} • {{ c.location_name }}</div>
+          <div class="mt-1 d-flex justify-content-between align-items-center">
+            <span>
+              <span class="badge badge-cam-{{ c.connection_status }}">{{ c.connection_status }}</span>
+              <span class="ms-1">{{ c.total_vehicles }} veh</span>
+            </span>
+            {% if c.has_gps %}
+              <a href="{{ c.google_maps_url }}" target="_blank" rel="noopener" class="text-decoration-none">Google Maps <i class="bi bi-box-arrow-up-right"></i></a>
+            {% else %}
+              <span class="text-muted fst-italic">Location Not Available</span>
+            {% endif %}
+          </div>
+        </div>
+        {% else %}
+        <div class="p-3 text-center text-muted small">No registered cameras yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="tx-card">
+      <div class="tx-card-header"><span><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>Active High-Density Alerts ({{ map_data.total_active_alerts }})</span></div>
+      <div class="list-group list-group-flush" style="max-height: 240px; overflow-y: auto;">
+        {% for al in map_data.alerts %}
+        <div class="list-group-item small">
+          <div class="d-flex justify-content-between">
+            <strong>{{ al.alert_code }}</strong>
+            <span class="badge badge-priority-{{ al.priority }} text-uppercase">{{ al.priority }}</span>
+          </div>
+          <div>{{ al.road_name }} ({{ al.total_vehicles }} veh, {{ al.flow_per_minute }}/min)</div>
+          <div class="d-flex justify-content-between mt-1">
+            <a href="{{ al.google_maps_url }}" target="_blank" rel="noopener">Open in Google Maps</a>
+            {% if is_police %}
+            <a href="{{ url_for('police.alert_detail', alert_id=al.id) }}">Alert Details</a>
+            {% endif %}
+          </div>
+        </div>
+        {% else %}
+        <div class="p-3 text-center text-muted small">No GPS-tagged active alerts at this time.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function() {
+  const apiUrl = "{{ url_for('police.api_map') if is_police else url_for('cameras.api_map') }}";
+  const initialData = {{ map_data|tojson }};
+  const map = L.map("traffixMap").setView([20.5937, 78.9629], 5);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+
+  let markerLayer = L.layerGroup().addTo(map);
+
+  function colorForDensity(density, hasAlert) {
+    if (hasAlert || density === "High") return "#dc2626";
+    if (density === "Medium") return "#d97706";
+    return "#16a34a";
+  }
+
+  function renderMap(data) {
+    markerLayer.clearLayers();
+    const bounds = [];
+    const cams = data.cameras || [];
+    cams.forEach(c => {
+      if (!c.has_gps || c.latitude === null || c.longitude === null) return;
+      const color = colorForDensity(c.density_level, c.active_alerts_count > 0);
+      const marker = L.circleMarker([c.latitude, c.longitude], {
+        radius: c.active_alerts_count > 0 ? 12 : 9,
+        fillColor: color,
+        color: "#0b1736",
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.9
+      }).addTo(markerLayer);
+
+      const alertHtml = (c.alerts && c.alerts.length)
+        ? '<div class="mt-1 text-danger fw-semibold">Active Alerts: ' + c.alerts.map(a => a.alert_code + ' [' + a.priority.toUpperCase() + ']').join(', ') + '</div>'
+        : '<div class="mt-1 text-success">No active high-density alerts</div>';
+
+      const popup =
+        '<div style="min-width:220px;">' +
+        '<div class="fw-bold">' + c.camera_code + ' — ' + c.name + '</div>' +
+        '<div class="small text-muted">' + c.road_name + ' (' + c.location_name + ')</div>' +
+        '<hr class="my-1">' +
+        '<div class="small"><strong>Status:</strong> ' + c.connection_status.toUpperCase() + '</div>' +
+        '<div class="small"><strong>Density Estimate:</strong> ' + c.density_level + ' (' + c.flow_per_minute + ' veh/min)</div>' +
+        '<div class="small"><strong>Vehicles:</strong> ' + c.total_vehicles +
+        ' (' + c.counts.car + 'C / ' + c.counts.motorcycle + 'M / ' + c.counts.bus + 'B / ' + c.counts.truck + 'T)</div>' +
+        '<div class="small"><strong>GPS:</strong> ' + c.gps_display + '</div>' +
+        alertHtml +
+        '<div class="mt-2"><a href="' + c.google_maps_url + '" target="_blank" rel="noopener" class="btn btn-sm btn-primary py-0 text-white">Open in Google Maps</a></div>' +
+        '</div>';
+      marker.bindPopup(popup);
+      bounds.push([c.latitude, c.longitude]);
+    });
+
+    const notice = document.getElementById("mapNoGpsNotice");
+    if (bounds.length > 0) {
+      notice.classList.add("d-none");
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    } else {
+      notice.classList.remove("d-none");
+    }
+  }
+
+  renderMap(initialData);
+
+  function refresh() {
+    fetch(apiUrl).then(r => r.json()).then(renderMap).catch(() => {});
+  }
+  document.getElementById("btnRefreshMap").addEventListener("click", refresh);
+  window.addEventListener("traffix:new_alert", refresh);
+  window.addEventListener("traffix:alert_updated", refresh);
+})();
+</script>
+{% endblock %}

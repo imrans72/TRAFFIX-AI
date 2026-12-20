@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}Live Camera Monitoring{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Live Camera Monitoring</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-camera-video-fill text-primary me-2"></i>Live Camera Monitoring</h4>
+    <div class="text-muted small">Real-time YOLOv8 + ByteTrack monitoring for connected webcams and RTSP IP CCTV cameras</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('cameras.map_view') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-geo-alt-fill me-1"></i>Traffic GPS Map</a>
+    <a href="{{ url_for('cameras.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Camera</a>
+  </div>
+</div>
+
+<!-- Fleet KPI Strip -->
+{% set active_cnt = running_ids|length %}
+{% set disc_cnt = cameras|selectattr('is_active')|list|length - active_cnt %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="tx-kpi">
+      <div class="tx-kpi-label">Registered Cameras</div>
+      <div class="tx-kpi-value">{{ cameras|length }}</div>
+      <div class="tx-kpi-sub">Webcam &amp; IP CCTV</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="tx-kpi kpi-green">
+      <div class="tx-kpi-label">Active Live Streams</div>
+      <div class="tx-kpi-value">{{ active_cnt }}</div>
+      <div class="tx-kpi-sub">Running YOLOv8 inference</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="tx-kpi kpi-amber">
+      <div class="tx-kpi-label">Offline / Disconnected</div>
+      <div class="tx-kpi-value">{{ disc_cnt if disc_cnt > 0 else 0 }}</div>
+      <div class="tx-kpi-sub">Active configs not streaming</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="tx-kpi kpi-red">
+      <div class="tx-kpi-label">Active Traffic Alerts</div>
+      <div class="tx-kpi-value">{{ active_alerts|length }}</div>
+      <div class="tx-kpi-sub">Auto-dispatched to Police</div>
+    </div>
+  </div>
+</div>
+
+<!-- Registered Cameras Grid -->
+{% if cameras %}
+<div class="row g-3 mb-4">
+  {% for cam in cameras %}
+  {% set is_run = cam.id in running_ids %}
+  {% set tel = live_states.get(cam.id) %}
+  <div class="col-lg-6">
+    <div class="tx-card h-100">
+      <div class="tx-card-header">
+        <div>
+          <span class="badge bg-dark me-1">{{ cam.camera_code }}</span>
+          <span class="fw-bold">{{ cam.name }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          {% if not cam.is_active %}
+          <span class="badge bg-secondary">DEACTIVATED</span>
+          {% endif %}
+          <span class="badge badge-cam-{{ cam.connection_status }} text-uppercase" id="camStatus_{{ cam.id }}">
+            {{ cam.connection_status }}
+          </span>
+        </div>
+      </div>
+
+      <div class="tx-card-body">
+        <div class="tx-cam-preview mb-3">
+          {% if is_run %}
+            <img src="{{ url_for('cameras.stream', camera_id=cam.id) }}" alt="Live YOLOv8 camera feed for {{ cam.name }}">
+          {% else %}
+            <div class="text-center text-light opacity-75 p-4">
+              <i class="bi bi-camera-video-off fs-1 d-block mb-2"></i>
+              <div class="fw-semibold">Live Stream Stopped</div>
+              <div class="small text-secondary mt-1">{{ cam.masked_source }}</div>
+            </div>
+          {% endif %}
+        </div>
+
+        {% if cam.last_error %}
+        <div class="alert alert-danger py-2 px-3 small mb-3">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ cam.last_error }}
+        </div>
+        {% endif %}
+
+        <div class="row g-2 small mb-3">
+          <div class="col-sm-6">
+            <div class="text-muted">Assigned Road</div>
+            <div class="fw-semibold">{{ cam.road.name if cam.road else '-' }}</div>
+          </div>
+          <div class="col-sm-6">
+            <div class="text-muted">Location</div>
+            <div class="fw-semibold">{{ cam.location_name }}</div>
+          </div>
+          <div class="col-sm-6">
+            <div class="text-muted">GPS Coordinates</div>
+            <div>
+              {% if cam.has_gps %}
+                <span class="fw-semibold">{{ cam.gps_display }}</span>
+                <a href="{{ cam.google_maps_url }}" target="_blank" rel="noopener" class="ms-1 text-decoration-none">
+                  <i class="bi bi-box-arrow-up-right"></i> Maps
+                </a>
+              {% else %}
+                <span class="text-muted fst-italic">Location Not Available</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="text-muted">Source</div>
+            <div class="text-truncate" title="{{ cam.masked_source }}">{{ cam.masked_source }}</div>
+          </div>
+        </div>
+
+        {% if is_run and tel %}
+        <div class="p-2 rounded bg-light border mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+          <div>
+            <strong>Unique Crossings:</strong> <span class="text-primary fw-bold" id="camTotal_{{ cam.id }}">{{ tel.total }}</span>
+            <span class="text-muted ms-2">({{ tel.counts.car }}C / {{ tel.counts.motorcycle }}M / {{ tel.counts.bus }}B / {{ tel.counts.truck }}T)</span>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge badge-density-{{ tel.density_level }}" id="camDensity_{{ cam.id }}">{{ tel.density_level }} ({{ tel.flow_per_minute }}/min)</span>
+            {% if tel.is_recording %}
+            <span class="badge bg-danger"><span class="tx-rec-dot me-1"></span>REC</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="d-flex flex-wrap gap-2">
+          {% if is_run %}
+            <a href="{{ url_for('cameras.monitor', camera_id=cam.id) }}" class="btn btn-sm btn-primary">
+              <i class="bi bi-display me-1"></i>Open Live Monitor
+            </a>
+            <form method="post" action="{{ url_for('cameras.stop', camera_id=cam.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-stop-circle me-1"></i>Stop</button>
+            </form>
+          {% else %}
+            <form method="post" action="{{ url_for('cameras.start', camera_id=cam.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-success" {% if not cam.is_active %}disabled{% endif %}>
+                <i class="bi bi-play-fill me-1"></i>Start Live Monitoring
+              </button>
+            </form>
+            <a href="{{ url_for('cameras.monitor', camera_id=cam.id) }}" class="btn btn-sm btn-outline-primary">Details</a>
+            <a href="{{ url_for('cameras.edit', camera_id=cam.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+          {% endif %}
+          <form method="post" action="{{ url_for('cameras.toggle', camera_id=cam.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-outline-warning">{{ 'Deactivate' if cam.is_active else 'Activate' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('cameras.delete', camera_id=cam.id) }}" data-confirm="Remove camera {{ cam.camera_code }}? Cameras with history are deactivated instead.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="tx-card mb-4">
+  <div class="tx-card-body text-center py-5">
+    <i class="bi bi-camera-video fs-1 text-primary d-block mb-2"></i>
+    <h5 class="fw-bold">No Live Cameras Registered Yet</h5>
+    <p class="text-muted small mb-3">Register a connected laptop webcam (device index <code>0</code>) or an IP CCTV camera RTSP URL (<code>rtsp://...</code>) to begin real-time YOLOv8 traffic monitoring and automatic police alerting.</p>
+    <a href="{{ url_for('cameras.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Register First Camera</a>
+  </div>
+</div>
+{% endif %}
+
+<!-- Recent Live Camera Recordings (Original Raw & Annotated Separate) -->
+<div class="tx-card mb-4">
+  <div class="tx-card-header">
+    <span><i class="bi bi-film text-primary me-2"></i>Recent Live Camera Recordings (Raw &amp; Annotated)</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Rec #</th><th>Camera &amp; Road</th><th>GPS Location</th><th>Start / End</th>
+          <th>Vehicles</th><th>Density</th><th>Status</th><th class="text-end">Video Downloads</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rec in recent_recordings %}
+        <tr>
+          <td class="fw-bold">#{{ rec.id }}</td>
+          <td>
+            <div class="fw-semibold">{{ rec.camera.camera_code if rec.camera else '-' }} — {{ rec.road.name if rec.road else '-' }}</div>
+            <div class="small text-muted">{{ rec.location_name or '-' }}</div>
+          </td>
+          <td class="small">
+            {% if rec.google_maps_url %}
+              <a href="{{ rec.google_maps_url }}" target="_blank" rel="noopener">{{ rec.gps_display }}</a>
+            {% else %}
+              <span class="text-muted">Location Not Available</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ rec.started_at|dt('%d %b %H:%M:%S') }} – {{ rec.ended_at|dt('%H:%M:%S') if rec.ended_at else 'Recording...' }}</td>
+          <td class="small"><strong>{{ rec.total_vehicles }}</strong> ({{ rec.car_count }}C/{{ rec.motorcycle_count }}M/{{ rec.bus_count }}B/{{ rec.truck_count }}T)</td>
+          <td><span class="badge badge-density-{{ rec.density_level }}">{{ rec.density_level or '-' }}</span></td>
+          <td><span class="badge badge-status-{{ rec.status }}">{{ rec.status }}</span></td>
+          <td class="text-end">
+            {% if rec.status == 'completed' and rec.annotated_video_path %}
+              <a href="{{ url_for('cameras.recording_video', rec_id=rec.id, download=1) }}" class="btn btn-sm btn-success py-0">Annotated</a>
+            {% endif %}
+            {% if rec.status == 'completed' and rec.raw_video_path %}
+              <a href="{{ url_for('cameras.recording_video', rec_id=rec.id, type='raw', download=1) }}" class="btn btn-sm btn-outline-secondary py-0">Original</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8"><div class="tx-empty py-3 small">No live camera recordings captured yet.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Recent Live Monitoring Sessions -->
+<div class="tx-card">
+  <div class="tx-card-header">
+    <span><i class="bi bi-clock-history text-info me-2"></i>Recent Live Monitoring Sessions</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead>
+        <tr><th>Session</th><th>Camera</th><th>Road</th><th>Started</th><th>Ended</th><th>Unique Crossings</th><th>Unique Tracks</th><th>Frame Detections</th><th>Peak Density</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for s in recent_sessions %}
+        <tr>
+          <td class="fw-bold">#{{ s.id }}</td>
+          <td>{{ s.camera.camera_code if s.camera else '-' }}</td>
+          <td>{{ s.road.name if s.road else '-' }}</td>
+          <td class="small">{{ s.started_at|dt('%d %b %H:%M:%S') }}</td>
+          <td class="small">{{ s.ended_at|dt('%d %b %H:%M:%S') if s.ended_at else 'Running' }}</td>
+          <td class="fw-bold">{{ s.total_vehicles }}</td>
+          <td>{{ s.unique_tracks }}</td>
+          <td>{{ s.frame_detections }}</td>
+          <td><span class="badge badge-density-{{ s.peak_density }}">{{ s.peak_density or '-' }}</span></td>
+          <td><span class="badge bg-secondary text-uppercase">{{ s.status }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10"><div class="tx-empty py-3 small">No live monitoring sessions yet.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="small text-muted mt-3">
+  <i class="bi bi-info-circle me-1"></i>
+  <strong>Density Note:</strong> Traffic density levels (Low, Medium, High) are estimates derived from detected unique vehicle line-crossing counts and each road's configured thresholds — not direct measurements of traffic speed or physical road capacity.
+</div>
+{% endblock %}

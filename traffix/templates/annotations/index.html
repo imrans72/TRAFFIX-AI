@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Data Annotation & Human Verification{% endblock %}
+{% block breadcrumbs %}
+<li class="breadcrumb-item active">Data Annotation &amp; Verification</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Data Annotation &amp; Human Verification Workspace</h4>
+    <div class="text-muted small">Workflow: Video Upload &rarr; AI Detection &rarr; Frame Extraction &rarr; AI Annotation &rarr; Human Review &rarr; Confirmation &rarr; Dataset Export</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('annotations.export_dataset', session_id=selected_session.id if selected_session else None) }}" class="btn btn-success btn-sm">
+      <i class="bi bi-file-earmark-zip me-1"></i>Export Confirmed Dataset (YOLO + COCO ZIP)
+    </a>
+  </div>
+</div>
+
+<!-- Summary Dashboard KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-2"><div class="tx-kpi"><div class="tx-kpi-label">Extracted Frames</div><div class="tx-kpi-value">{{ stats.total_frames }}</div><div class="tx-kpi-sub">{{ stats.frames_confirmed }} confirmed</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">AI Annotations</div><div class="tx-kpi-value">{{ stats.ai_annotations }}</div><div class="tx-kpi-sub">{{ stats.total_annotations }} total boxes</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-green"><div class="tx-kpi-label">Confirmed Boxes</div><div class="tx-kpi-value">{{ stats.confirmed_annotations }}</div><div class="tx-kpi-sub">Human verified</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-red"><div class="tx-kpi-label">Rejected Boxes</div><div class="tx-kpi-value">{{ stats.rejected_annotations }}</div><div class="tx-kpi-sub">Excluded from export</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-amber"><div class="tx-kpi-label">Pending Boxes</div><div class="tx-kpi-value">{{ stats.pending_annotations }}</div><div class="tx-kpi-sub">Awaiting review</div></div></div>
+  <div class="col-6 col-md-2"><div class="tx-kpi kpi-cyan"><div class="tx-kpi-label">Corrected Boxes</div><div class="tx-kpi-value">{{ stats.corrected_annotations }}</div><div class="tx-kpi-sub">Human edited</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Frame Extraction Panel -->
+  <div class="col-lg-5">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-scissors me-2 text-primary"></i>Extract &amp; Pre-Annotate Frames</span></div>
+      <div class="tx-card-body">
+        <form method="post" action="{{ url_for('annotations.extract') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-2">
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Analysis Session *</label>
+              <select name="session_id" class="form-select form-select-sm" required>
+                {% for s in sessions %}
+                <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>#{{ s.id }} — {{ s.name }} ({{ s.road.name }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Method</label>
+              <select name="method" class="form-select form-select-sm">
+                <option value="interval">By Interval (s)</option>
+                <option value="timestamp">By Timestamps</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Interval (seconds)</label>
+              <input type="number" name="interval" value="4.0" step="0.5" min="0.5" max="120" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Timestamps (s, CSV)</label>
+              <input type="text" name="timestamps" placeholder="1.5, 4.0, 8.5" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 mt-2">
+              <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-cpu me-1"></i>Extract Frames &amp; Run YOLOv8 Pre-Annotation</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter & Recent Review History -->
+  <div class="col-lg-7">
+    <div class="tx-card h-100">
+      <div class="tx-card-header"><span><i class="bi bi-funnel me-2 text-primary"></i>Filter Frame Gallery &amp; Recent Audit Trail</span></div>
+      <div class="tx-card-body">
+        <form method="get" class="row g-2 mb-3">
+          <div class="col-md-5">
+            <select name="session_id" class="form-select form-select-sm">
+              <option value="">All Sessions</option>
+              {% for s in sessions %}
+              <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>#{{ s.id }} — {{ s.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <select name="status" class="form-select form-select-sm">
+              <option value="">All Review Statuses</option>
+              {% for st in ('pending','confirmed','rejected','needs_correction') %}
+              <option value="{{ st }}" {% if status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3 d-flex gap-1">
+            <button type="submit" class="btn btn-sm btn-outline-primary flex-grow-1">Apply</button>
+            <a href="{{ url_for('annotations.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+          </div>
+        </form>
+        <div class="small text-muted fw-semibold mb-1">Recent Reviewer Actions:</div>
+        <div style="max-height: 90px; overflow-y:auto;" class="small">
+          {% for h in history %}
+            <div class="border-bottom py-1">
+              <strong>{{ h.user.username }}</strong> • <span class="badge bg-light text-dark border">{{ h.action }}</span> on Frame #{{ h.frame_id }} ({{ h.created_at|dt }})
+            </div>
+          {% else %}
+            <div class="text-muted">No review actions recorded yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Frame Gallery -->
+<div class="tx-card">
+  <div class="tx-card-header"><span>Extracted Frame Gallery ({{ frames|length }})</span></div>
+  <div class="tx-card-body">
+    {% if frames %}
+    <div class="row g-3">
+      {% for f in frames %}
+      <div class="col-md-4 col-lg-3">
+        <div class="border rounded overflow-hidden h-100 d-flex flex-column bg-light">
+          <a href="{{ url_for('annotations.review_frame', frame_id=f.id) }}" class="d-block bg-dark text-center">
+            <img src="{{ url_for('annotations.frame_image', frame_id=f.id) }}" class="img-fluid" style="max-height: 150px; object-fit: cover;" alt="Frame {{ f.frame_number }}">
+          </a>
+          <div class="p-2 flex-grow-1 d-flex flex-column justify-content-between small">
+            <div>
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Frame #{{ f.frame_number }}</span>
+                <span class="badge badge-status-{{ f.review_status }}">{{ f.review_status }}</span>
+              </div>
+              <div class="text-muted">Session #{{ f.session_id }} • {{ f.video_timestamp }}s</div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+              <span>{{ f.annotations.filter_by(is_deleted=False).count() }} box(es)</span>
+              <a href="{{ url_for('annotations.review_frame', frame_id=f.id) }}" class="btn btn-sm btn-primary py-0">Annotate / Verify</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="tx-empty"><i class="bi bi-images"></i>No extracted frames found. Process a video or extract frames above.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
